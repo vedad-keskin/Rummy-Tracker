@@ -46,6 +46,7 @@ class _SplashScreenState extends State<SplashScreen>
     _leaving = true;
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
+        settings: const RouteSettings(name: '/menu'),
         pageBuilder: (context, animation, secondaryAnimation) =>
             const MainMenuScreen(),
         transitionDuration: Duration(milliseconds: _reduceMotion ? 180 : 400),

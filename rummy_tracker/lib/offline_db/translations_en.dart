@@ -1,4 +1,23 @@
 const Map<String, String> enTranslations = {
+  // Google Play updates
+  'update_downloading': 'Downloading update…',
+  'update_ready': 'Update ready',
+  'update_installing': 'Installing update…',
+  'update_download_failed': 'Download interrupted',
+  'update_install_failed': 'Could not install update',
+  'update_save_failed': 'Could not save your scores',
+  'update_downloading_detail': 'The update downloads in the background.',
+  'update_ready_detail': 'Restart Rummy Tracker to finish updating.',
+  'update_installing_detail': 'Saving your scores and finishing the update.',
+  'update_download_failed_detail': 'Check your connection and try again.',
+  'update_install_failed_detail': 'Try restarting the app again.',
+  'update_save_failed_detail':
+      'Your update is ready. Retry saving before restarting.',
+  'update_hide': 'Hide update',
+  'update_later': 'Later',
+  'update_retry': 'Try again',
+  'update_restart': 'Restart',
+
   // Main Menu
   'app_title_rummy': 'RUMMY',
   'app_title_tracker': 'TRACKER',

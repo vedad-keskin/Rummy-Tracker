@@ -276,6 +276,7 @@ class _PhaseThreeWinScreenState extends State<PhaseThreeWinScreen>
                           onPressed: () {
                             Navigator.of(context).pushAndRemoveUntil(
                               PageRouteBuilder(
+                                settings: const RouteSettings(name: '/menu'),
                                 pageBuilder: (context, animation, secondaryAnimation) =>
                                     const MainMenuScreen(),
                                 transitionDuration: const Duration(milliseconds: 600),

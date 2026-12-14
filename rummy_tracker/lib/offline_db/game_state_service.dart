@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'local_writes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class GameState {
@@ -19,18 +20,19 @@ class GameState {
   });
 
   Map<String, dynamic> toJson() => {
-        'selectedPlayerIds': selectedPlayerIds,
-        'rounds': rounds.map((round) => round).toList(),
-        'currentRound': currentRound,
-        'currentPlayerIndex': currentPlayerIndex,
-        'isInputExpanded': isInputExpanded,
-        'scoreControllers': scoreControllers,
-      };
+    'selectedPlayerIds': selectedPlayerIds,
+    'rounds': rounds.map((round) => round).toList(),
+    'currentRound': currentRound,
+    'currentPlayerIndex': currentPlayerIndex,
+    'isInputExpanded': isInputExpanded,
+    'scoreControllers': scoreControllers,
+  };
 
   factory GameState.fromJson(Map<String, dynamic> json) {
     return GameState(
       selectedPlayerIds: List<String>.from(json['selectedPlayerIds'] ?? []),
-      rounds: (json['rounds'] as List<dynamic>?)
+      rounds:
+          (json['rounds'] as List<dynamic>?)
               ?.map((round) => Map<String, int>.from(round))
               .toList() ??
           [],
@@ -45,16 +47,19 @@ class GameState {
     );
   }
 
-  bool get hasGameInProgress => rounds.isNotEmpty || currentRound != null || isInputExpanded;
+  bool get hasGameInProgress =>
+      rounds.isNotEmpty || currentRound != null || isInputExpanded;
 }
 
 class GameStateService {
   static const String _storageKey = 'rummy_game_state';
 
-  Future<void> saveGameState(GameState state) async {
-    final prefs = await SharedPreferences.getInstance();
-    final String encoded = jsonEncode(state.toJson());
-    await prefs.setString(_storageKey, encoded);
+  Future<void> saveGameState(GameState state) {
+    final encoded = jsonEncode(state.toJson());
+    return LocalWrites.run(_storageKey, () async {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.setString(_storageKey, encoded);
+    });
   }
 
   Future<GameState?> loadGameState() async {
@@ -73,10 +78,10 @@ class GameStateService {
     }
   }
 
-  Future<void> clearGameState() async {
+  Future<void> clearGameState() => LocalWrites.run(_storageKey, () async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_storageKey);
-  }
+    return prefs.remove(_storageKey);
+  });
 
   Future<bool> hasGameInProgress() async {
     final state = await loadGameState();

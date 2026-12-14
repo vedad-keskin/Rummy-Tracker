@@ -53,7 +53,7 @@ Rummy uses a **lowest-score-wins** model. Points are negative:
 | Local storage | `shared_preferences ^2.3.3` |
 | Localization | Custom lightweight i18n (flat string maps, no `flutter_localizations`) |
 | Theme | Material 3, dark mode only, seeded from `Colors.deepPurple` |
-| Networking | None — fully offline |
+| Networking | Offline score storage; Google Play updates on Android |
 
 ---
 
@@ -110,6 +110,25 @@ flutter build apk --release
 
 ---
 
+## Google Play updates
+
+Android checks for flexible Google Play updates after the splash and on foreground
+resume at the main menu. Prompts wait until games and dialogs are closed. Automatic
+consent prompts are limited to once per 24 hours per offered version code.
+
+The navy/teal update card animates in and out, shows download progress, and offers
+Restart or Later when ready. Restart waits for pending score/player saves and
+retries failed writes before allowing Google Play to install. All copy supports
+English and Bosnian; reduced motion uses a brief fade. Other platforms skip updates.
+
+Verify delivery with two updater-enabled builds through a Google Play testing
+track or internal app sharing. The offered build needs a higher version code and
+the same application/signing identity. Older builds without this updater cannot
+show it. See [Google's testing guide](https://developer.android.com/guide/playcore/in-app-updates/test).
+
 ## Version
 
-**v3.1.2**
+**v3.2.0 (build 3)**
+
+To prepare another Google Play bundle, follow [RELEASE.md](RELEASE.md).
+For example: “Bump the version and prepare a bundle. What's new: …”

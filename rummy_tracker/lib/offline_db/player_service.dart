@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'local_writes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class Player {
@@ -39,7 +40,7 @@ class PlayerService {
           .toList();
 
       if (players.isEmpty) {
-        return _saveDefaultPlayer();
+        return await _saveDefaultPlayer();
       }
 
       return players;
@@ -54,10 +55,12 @@ class PlayerService {
     return [defaultPlayer];
   }
 
-  Future<void> savePlayers(List<Player> players) async {
-    final prefs = await SharedPreferences.getInstance();
-    final String encoded = jsonEncode(players.map((p) => p.toJson()).toList());
-    await prefs.setString(_storageKey, encoded);
+  Future<void> savePlayers(List<Player> players) {
+    final encoded = jsonEncode(players.map((p) => p.toJson()).toList());
+    return LocalWrites.run(_storageKey, () async {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.setString(_storageKey, encoded);
+    });
   }
 
   Future<List<Player>> addPlayer(
@@ -109,20 +112,33 @@ class PlayerService {
     return updatedList;
   }
 
-  Future<void> incrementWin(String id) async {
-    final players = await loadPlayers();
-    final updatedList = players.map((p) {
-      if (p.id == id) {
-        return Player(id: p.id, name: p.name, wins: p.wins + 1);
+  Future<void> incrementWin(String id) {
+    String? encoded;
+    return LocalWrites.run(_storageKey, () async {
+      final prefs = await SharedPreferences.getInstance();
+      if (encoded == null) {
+        final decoded =
+            jsonDecode(prefs.getString(_storageKey) ?? '[]') as List;
+        final players = decoded.map((json) => Player.fromJson(json)).map((
+          player,
+        ) {
+          return player.id == id
+              ? Player(id: id, name: player.name, wins: player.wins + 1)
+              : player;
+        }).toList();
+        // Retrying a failed write must not award the win twice.
+        encoded = jsonEncode(players.map((p) => p.toJson()).toList());
       }
-      return p;
-    }).toList();
-    await savePlayers(updatedList);
+      return prefs.setString(_storageKey, encoded!);
+    });
   }
 
-  Future<void> saveSelectedPlayerIds(Set<String> ids) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_selectionKey, ids.toList());
+  Future<void> saveSelectedPlayerIds(Set<String> ids) {
+    final snapshot = ids.toList();
+    return LocalWrites.run(_selectionKey, () async {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.setStringList(_selectionKey, snapshot);
+    });
   }
 
   Future<Set<String>> loadSelectedPlayerIds() async {

@@ -1,4 +1,24 @@
 const Map<String, String> bsTranslations = {
+  // Google Play updates
+  'update_downloading': 'Preuzimanje ažuriranja…',
+  'update_ready': 'Ažuriranje je spremno',
+  'update_installing': 'Instaliranje ažuriranja…',
+  'update_download_failed': 'Preuzimanje je prekinuto',
+  'update_install_failed': 'Ažuriranje nije instalirano',
+  'update_save_failed': 'Bodovi nisu sačuvani',
+  'update_downloading_detail': 'Ažuriranje se preuzima u pozadini.',
+  'update_ready_detail':
+      'Ponovo pokrenite Rummy Tracker za dovršetak ažuriranja.',
+  'update_installing_detail': 'Čuvanje bodova i dovršavanje ažuriranja.',
+  'update_download_failed_detail': 'Provjerite vezu i pokušajte ponovo.',
+  'update_install_failed_detail': 'Pokušajte ponovo pokrenuti aplikaciju.',
+  'update_save_failed_detail':
+      'Ažuriranje je spremno. Pokušajte ponovo sačuvati bodove prije ponovnog pokretanja.',
+  'update_hide': 'Sakrij ažuriranje',
+  'update_later': 'Kasnije',
+  'update_retry': 'Pokušaj ponovo',
+  'update_restart': 'Ponovo pokreni',
+
   // Main Menu
   'app_title_rummy': 'REMI',
   'app_title_tracker': 'TRACKER',
