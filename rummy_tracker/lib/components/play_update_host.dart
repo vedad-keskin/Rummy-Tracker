@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'update_visuals.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ class PlayUpdateNavigation extends NavigatorObserver {
   TransitionRoute<dynamic>? _top;
   VoidCallback? onChanged;
 
+  bool get reserveSpace => _top?.settings.name == '/menu';
   bool get eligible =>
       _top?.settings.name == '/menu' && (_top?.animation?.isCompleted ?? true);
 
@@ -65,6 +67,7 @@ class _PlayUpdateHostState extends State<PlayUpdateHost>
   bool _wasEligible = false;
   bool _checking = false;
   bool _checkPending = false;
+  bool _pendingUserInitiated = false;
   bool _completing = false;
   bool _hidden = false;
   int _revision = 0;
@@ -114,14 +117,19 @@ class _PlayUpdateHostState extends State<PlayUpdateHost>
     if (!_visible || _completing) return;
     if (_checking) {
       _checkPending = true;
+      _pendingUserInitiated |= userInitiated;
       return;
     }
+    userInitiated |= _pendingUserInitiated;
+    _pendingUserInitiated = false;
     _checking = true;
     _checkPending = false;
     var starting = userInitiated;
     try {
       final revision = _revision;
-      final state = await _channel.invokeMapMethod<String, Object?>('check');
+      final state = await _channel
+          .invokeMapMethod<String, Object?>('check')
+          .timeout(const Duration(seconds: 15));
       if (!_visible || revision != _revision) return;
       _receive(state);
       final status = state?['status'];
@@ -162,7 +170,9 @@ class _PlayUpdateHostState extends State<PlayUpdateHost>
       if (starting && mounted) _receive({'status': 'failed'});
     } finally {
       _checking = false;
-      if (_checkPending && _visible) unawaited(_check());
+      if (_checkPending && _visible) {
+        unawaited(_check(userInitiated: _pendingUserInitiated));
+      }
     }
   }
 
@@ -260,68 +270,14 @@ class _PlayUpdateHostState extends State<PlayUpdateHost>
   @override
   Widget build(BuildContext context) {
     final show = _eligible && _stage != null && !_hidden;
-    final reduced = MediaQuery.disableAnimationsOf(context);
     return Overlay.wrap(
-      child: Column(
-        children: [
-          Expanded(
-            child: ExcludeFocus(
-              excluding: _completing,
-              child: AbsorbPointer(absorbing: _completing, child: widget.child),
-            ),
-          ),
-          AnimatedSwitcher(
-            duration: Duration(milliseconds: reduced ? 120 : 280),
-            reverseDuration: Duration(milliseconds: reduced ? 120 : 200),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            layoutBuilder: (current, previous) => Stack(
-              alignment: Alignment.bottomCenter,
-              children: [
-                ...previous.map(
-                  (child) =>
-                      IgnorePointer(child: ExcludeSemantics(child: child)),
-                ),
-                if (current != null) current,
-              ],
-            ),
-            transitionBuilder: (child, animation) => SizeTransition(
-              sizeFactor: reduced
-                  ? const AlwaysStoppedAnimation<double>(1)
-                  : animation,
-              axisAlignment: 1,
-              child: FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: Offset(0, reduced ? 0 : .12),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
-                ),
-              ),
-            ),
-            child: show
-                ? Material(
-                    key: const ValueKey('play-update-card'),
-                    color: const Color(0xFF101B2D),
-                    child: SafeArea(
-                      top: false,
-                      minimum: const EdgeInsets.all(12),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: 560,
-                            maxHeight: MediaQuery.sizeOf(context).height * .45,
-                          ),
-                          child: SingleChildScrollView(child: _card(context)),
-                        ),
-                      ),
-                    ),
-                  )
-                : const SizedBox.shrink(),
-          ),
-        ],
+      child: UpdateLayout(
+        enabled: _supported && widget.navigation.reserveSpace,
+        panel: show ? _card(context) : null,
+        child: ExcludeFocus(
+          excluding: _completing,
+          child: AbsorbPointer(absorbing: _completing, child: widget.child),
+        ),
       ),
     );
   }
@@ -351,7 +307,8 @@ class _PlayUpdateHostState extends State<PlayUpdateHost>
       _Stage.saveFailed => 'update_save_failed_detail',
     });
     return Container(
-      padding: const EdgeInsets.all(20),
+      key: const ValueKey('play-update-card'),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: const Color(0xFF173A48),
         borderRadius: BorderRadius.circular(24),
@@ -390,33 +347,31 @@ class _PlayUpdateHostState extends State<PlayUpdateHost>
                 ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            detail,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Colors.white70,
-              height: 1.5,
+          const SizedBox(height: 6),
+          if (!downloading && !(_stage == _Stage.ready))
+            Text(
+              detail,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Colors.white70,
+                height: 1.5,
+              ),
             ),
-          ),
-          if (downloading || installing) ...[
-            const SizedBox(height: 12),
-            LinearProgressIndicator(
-              value: installing ? null : _progress,
-              minHeight: 4,
+          if (downloading || installing || _stage == _Stage.ready) ...[
+            const SizedBox(height: 6),
+            UpdateProgress(
+              value: _stage == _Stage.ready
+                  ? 1
+                  : installing
+                  ? null
+                  : _progress,
               color: const Color(0xFF30E8BF),
               backgroundColor: Colors.white12,
-              semanticsLabel: title,
+              label: title,
+              pixel: false,
             ),
-            if (downloading && _progress != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Text('${(_progress! * 100).round()}%'),
-                ),
-              ),
-          ] else ...[
-            const SizedBox(height: 12),
+          ],
+          if (!downloading && !installing) ...[
+            const SizedBox(height: 6),
             OverflowBar(
               alignment: MainAxisAlignment.end,
               spacing: 8,

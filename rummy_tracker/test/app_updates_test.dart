@@ -125,6 +125,7 @@ void main() {
       isNull,
     );
     await notify('downloading', downloaded: 50, total: 100);
+    await settle();
     expect(find.text('50%'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Hide update'));

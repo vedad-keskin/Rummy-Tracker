@@ -1,129 +1,42 @@
-# Prepare a Rummy Tracker Google Play release
+# RELEASE
 
-Use this workflow when asked to bump the version, prepare a bundle, or cut an
-Android release. Example: **“Bump the version and create a bundle. What's new:
-Google Play updates with an animated update card.”** Complete the version bump,
-signed bundle, verification, release title, and release notes in the same task.
+Use this guide when asked to prepare a Google Play bundle or bump the version for a release. Complete the version updates, signed build, short notes in chat, and Explorer step in the same task. Preserve the user's current app changes and unrelated work.
 
-Latest prepared release: **3.2.0 (code 3)** — Google Play updates with an animated
-update card. See [the release record](output/google-play/Rummy-Tracker-3.2.0-3.md).
+## App settings
 
-## Choose the changes and version
+- App directory: `rummy_tracker`, relative to this guide.
+- Android package: `com.rummy.tracker`.
+- Version: `rummy_tracker/pubspec.yaml`; update existing current-version labels in the repository `README.md`. Credits in `rummy_tracker/lib/components/team_credits_dialog.dart` use `PackageInfo.fromPlatform()`; keep that runtime lookup.
+- Quick verifier, from the app directory: `python tool/verify_play_release.py`.
+- Existing bundletool: `../output/play-release/bundletool-all-1.18.3.jar`; the verifier also accepts `BUNDLETOOL_JAR`.
+- Preserve the existing upload key and Flutter Kotlin/DSL compatibility settings; no routine toolchain migration.
+- Notes format: `en-US` (English), `hr` (Croatian), `sr` (Serbian Latin), in that order.
 
-1. Use the changes supplied by the user. Otherwise review the working tree and
-   history against the last release record in `output/google-play/`, release tag,
-   or previous version bump. Include existing uncommitted app changes in the build;
-   preserve unrelated work. Describe only changes actually included.
-2. Read `rummy_tracker/pubspec.yaml` and previous exported bundles/records.
-   Increment patch for fixes and refinements, minor for a new feature, and major
-   for a breaking change. Follow an explicitly requested version instead.
-3. Set `version: X.Y.Z+N` in `rummy_tracker/pubspec.yaml`. Choose `N` above the
-   highest known code in source, exported bundles, and any Play Console
-   information supplied by the user. Never reuse an uploaded code. Reuse an
-   assigned version when retrying the same unfinished release. If Play Console
-   cannot be checked, report that the code is based on local history and must be
-   checked before upload.
-4. Update the README version. Keep Android package `com.rummy.tracker` and the
-   existing release upload key. Never print signing passwords or copy keys into
-   release files. Credits already use `PackageInfo.fromPlatform()`; do not
-   hardcode a version in the interface.
+## Workflow
 
-## Validate and build
-
-Run from `rummy_tracker` with the installed Flutter SDK and a compatible JDK:
-
-```powershell
-flutter pub get
-flutter test --no-pub
-flutter analyze --no-pub --no-fatal-infos
-flutter build appbundle --release --no-pub
-python tool/verify_play_release.py
-```
-
-Inspect each exit code before continuing. Fix failures introduced by the release
-changes. Report any remaining analyzer notices. The existing updater, storage,
-and installed-version tests must pass. Do not substitute an older AAB after a
-failed build.
-
-`tool/verify_play_release.py` checks the fresh bundle against `pubspec.yaml`,
-validates it with official bundletool, verifies its release signature and pinned
-upload certificate, and checks 16 KB native-library alignment. It uses the
-existing `output/play-release/bundletool-all-1.18.3.jar`; set `BUNDLETOOL_JAR` to
-another official bundletool JAR when needed. Java tools are found through
-`JAVA_HOME`, PATH, or Android Studio's bundled JDK on this Windows machine.
-
-The Android build uses Gradle 9.3.1, AGP 9.1.1 and Java 17. Keep Flutter's legacy
-Kotlin/DSL compatibility flags while installed Flutter plugins require them.
-If a later SDK needs another migration, make the smallest compatible change and
-verify a real release build; do not bypass dependency validation to claim success.
-See [Flutter's migration guide](https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers).
-
-## Export and record
-
-Only after the build and verification succeed:
-
-1. Copy `rummy_tracker/build/app/outputs/bundle/release/app-release.aab` to
-   `output/google-play/Rummy-Tracker-X.Y.Z-N.aab`. Preserve previous releases;
-   never overwrite an export with different contents under the same version.
-2. Save `release-notes-X.Y.Z-N.txt` beside it with the tagged Play Console notes.
-3. Save `Rummy-Tracker-X.Y.Z-N.md` beside it with the release title, version/code,
-   preparation date, source commit and uncommitted-change status, included
-   changes, bundle size/SHA-256, checks performed, and delivery limitations.
-   Confirm the copied bundle's hash matches the verified original.
-4. Open Explorer with the exported AAB selected:
+1. **Identify changes briefly.** Use the user's summary when supplied. Only if it is missing, skim the working tree and recent history against the last known release/version bump. Do not audit the whole project or invent changes.
+2. **Bump the version everywhere it is active.** Follow an explicit version override. Otherwise use patch for fixes, copy/layout/usability refinements; minor for new user-facing functionality; major for breaking changes. Set `version: X.Y.Z+N` in the app's `pubspec.yaml`, with `N` above every known used code. Reuse the assigned version when retrying the same unfinished release. Update active hardcoded credits, splash/about labels, release-config mirrors, and existing current-version README labels as needed. Keep runtime version lookups; do not replace them with hardcoded strings. Leave historical records and unrelated web-app versions alone. If Play Console was not checked, briefly say the code is based on available local history.
+3. **Build from the app directory in App settings.** Run `flutter build appbundle --release`; let Flutter fetch locked dependencies as needed. Keep the package/Firebase identity and existing upload key. Never print signing passwords or copy private keys. Do not upgrade dependencies or migrate toolchains as routine release cleanup.
+4. **Do only quick artifact checks by default.** Confirm a fresh, nonempty AAB, the intended package/version/code, and a valid non-debug release signature. Run the existing artifact verifier in App settings when present; reuse installed tools. Do not routinely run full tests, analyzer, web builds, emulator/device checks, or broad audits. Add only a targeted check needed to resolve a build/version/signing problem, or testing the user explicitly requests. Do not report an old bundle as a successful new build.
+5. **Keep the default build output.** Leave `build/app/outputs/bundle/release/app-release.aab` in the app directory. Do not make versioned copies, extra export folders, per-release Markdown records, saved notes files, checksums files, or changelogs unless requested. Preserve existing historical files.
+6. **Open Explorer before replying: mandatory final action.** After the build and quick checks succeed, run this from the app directory:
 
    ```powershell
-   explorer.exe /select,"ABSOLUTE_BUNDLE_PATH"
+   $releaseBundle = (Resolve-Path -LiteralPath 'build/app/outputs/bundle/release/app-release.aab').Path
+   Start-Process -FilePath explorer.exe -ArgumentList ('/select,"{0}"' -f $releaseBundle) -WindowStyle Normal
    ```
 
-## Title and release notes
+   Execute the command; do not merely print it. In Codex, use approved interactive/outside-sandbox execution (`sandbox_permissions: require_escalated`) for this visible desktop launch. A restricted launch returning exit code 0 does not establish that a window appeared. Confirm the target folder and selected bundle when desktop inspection is available. If approval or desktop access blocks the launch, report that blocker instead of claiming Explorer opened.
+7. **Reply briefly, in chat only.** Give the version/code, a clickable absolute AAB link, a short descriptive release title followed by the version in its own copyable block, and all localized notes in one tagged copyable block. Use the app's note format in App settings, or the user's supplied Console template. Mention only a material blocker or failed check; do not give a testing/documentation report. Preparing a bundle does not authorize uploading or publishing it.
 
-Use a descriptive title followed by the version: `<Main change> - X.Y.Z`.
-Follow a supplied title, otherwise choose one from the actual changes. Give the
-title in its own copyable block; do not call every release “What's New”.
+## Notes style
 
-Follow the user's Play Console locale template when supplied. Otherwise retain
-the user's preferred order: `en-US`, `hr`, `sr`. Use English, Croatian,
-and Serbian Latin respectively; omit German. These translations do not mean new
-interface languages were added; the app supports English and Bosnian.
+Keep notes broad, short and user-facing: usually one sentence or one to three short bullets per language, comfortably below 500 characters. Mention a new feature at a high level; group minor refinements together. No implementation details, control-by-control explanations, storage behavior, exact dimensions, or exhaustive lists.
 
-Put all localized descriptions in **one** copyable block, with each tag on its
-own line. Keep each language's text within 500 Unicode characters including
-spaces and line breaks. Describe user-visible behavior, main change first.
+Examples:
 
-```text
-<en-US>
-- Main change in English.
-</en-US>
-<hr>
-- Glavna promjena na hrvatskom.
-</hr>
-<sr>
-- Glavna promena na srpskom.
-</sr>
-```
+- Layout/spacing changes: "Improved usability on some screens."
+- New filtering: "Added collection filters."
+- Several small fixes: "General fixes and improvements."
 
-In the final reply, link this workflow, the exported AAB, and the release record.
-State the version/code, give the title and tagged notes, and briefly report
-validation and any remaining limitation. If blocked, identify the exact blocker
-and the deliverables that are ready.
-
-## Google Play delivery
-
-Preparation creates local files. Uploading or rolling out requires a separate
-instruction. Do not claim a publication or device test that was not performed.
-
-Each uploaded release needs a higher version code and the existing package/signing
-identity. Ordinary version bumps need no updater code changes or preference
-resets. The prompt cooldown is 24 hours per offered code. Updates download with
-Play consent; installation waits for Restart and successful local score saves.
-Checks and the animated card appear at the main menu, outside games and dialogs.
-
-This first updater-enabled release enables subsequent in-app updates; older
-builds without this code cannot show the card. Verify delivery using an older
-updater-enabled Play-installed build and an eligible higher-code release, or
-follow [Google's internal app sharing test](https://developer.android.com/guide/playcore/in-app-updates/test).
-Record both codes, distribution path, score retention, and results. Mocked tests
-and sideloaded debug builds do not prove Play availability. Draft uploads alone
-do not publish an update; verify the intended track, rollout, and account/device
-eligibility. See [Play's release instructions](https://support.google.com/googleplay/android-developer/answer/9859348?hl=en).
+The release title should be similarly short, such as `Usability Improvements - X.Y.Z`. Provide notes in chat, not a file. Translated notes do not imply new in-app languages. Do not claim an upload, publication or device test that did not happen.
