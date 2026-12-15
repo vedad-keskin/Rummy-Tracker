@@ -126,7 +126,12 @@ void main() {
     );
     await notify('downloading', downloaded: 50, total: 100);
     await settle();
-    expect(find.text('50%'), findsOneWidget);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      closeTo(0.5, 0.01),
+    );
 
     await tester.tap(find.byTooltip('Hide update'));
     await tester.pump();

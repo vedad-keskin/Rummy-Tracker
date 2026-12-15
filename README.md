@@ -116,7 +116,7 @@ Android checks for flexible Google Play updates after the splash and on foregrou
 resume at the main menu. Prompts wait until games and dialogs are closed. Automatic
 consent prompts are limited to once per 24 hours per offered version code.
 
-The navy/teal update card animates in and out, shows download progress, and offers
+The frosted update card animates in and out, shows download progress, and offers
 Restart or Later when ready. Restart waits for pending score/player saves and
 retries failed writes before allowing Google Play to install. All copy supports
 English and Bosnian; reduced motion uses a brief fade. Other platforms skip updates.
@@ -128,7 +128,7 @@ show it. See [Google's testing guide](https://developer.android.com/guide/playco
 
 ## Version
 
-**v3.2.2 (build 5)**
+**v3.2.3 (build 6)**
 
 To prepare another Google Play bundle, follow [RELEASE.md](RELEASE.md).
 For example: “Bump the version and prepare a bundle. What's new: …”
