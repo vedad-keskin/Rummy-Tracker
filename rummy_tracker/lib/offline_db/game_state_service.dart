@@ -9,6 +9,7 @@ class GameState {
   final int currentPlayerIndex;
   final bool isInputExpanded;
   final Map<String, String> scoreControllers; // playerId -> score text
+  final List<String> roundEntryPlayerIds;
 
   GameState({
     required this.selectedPlayerIds,
@@ -17,6 +18,7 @@ class GameState {
     this.currentPlayerIndex = 0,
     this.isInputExpanded = false,
     this.scoreControllers = const {},
+    this.roundEntryPlayerIds = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -26,6 +28,7 @@ class GameState {
     'currentPlayerIndex': currentPlayerIndex,
     'isInputExpanded': isInputExpanded,
     'scoreControllers': scoreControllers,
+    'roundEntryPlayerIds': roundEntryPlayerIds,
   };
 
   factory GameState.fromJson(Map<String, dynamic> json) {
@@ -44,6 +47,7 @@ class GameState {
       scoreControllers: json['scoreControllers'] != null
           ? Map<String, String>.from(json['scoreControllers'])
           : {},
+      roundEntryPlayerIds: List<String>.from(json['roundEntryPlayerIds'] ?? []),
     );
   }
 

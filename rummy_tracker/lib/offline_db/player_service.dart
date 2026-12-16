@@ -112,7 +112,8 @@ class PlayerService {
     return updatedList;
   }
 
-  Future<void> incrementWin(String id) {
+  Future<void> incrementWins(Set<String> ids) {
+    final winnerIds = Set<String>.of(ids);
     String? encoded;
     return LocalWrites.run(_storageKey, () async {
       final prefs = await SharedPreferences.getInstance();
@@ -122,8 +123,8 @@ class PlayerService {
         final players = decoded.map((json) => Player.fromJson(json)).map((
           player,
         ) {
-          return player.id == id
-              ? Player(id: id, name: player.name, wins: player.wins + 1)
+          return winnerIds.contains(player.id)
+              ? Player(id: player.id, name: player.name, wins: player.wins + 1)
               : player;
         }).toList();
         // Retrying a failed write must not award the win twice.

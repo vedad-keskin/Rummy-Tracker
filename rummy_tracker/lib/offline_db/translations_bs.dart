@@ -70,7 +70,10 @@ const Map<String, String> bsTranslations = {
   'exit': 'IZAĐI',
   'finish_game': 'ZAVRŠI IGRU?',
   'finish_game_confirm':
-      'Da li ste sigurni da želite završiti igru i proglasiti pobjednika?',
+      'Završiti igru? Svaki igrač s najnižim ukupnim rezultatom dobija jednu pobjedu na rang listi.',
+  'finish_save_failed':
+      'Rezultat nije sačuvan. Pokušajte ponovo da završite igru.',
+  'retry': 'POKUŠAJ PONOVO',
   'remove_player': 'UKLONI IGRAČA?',
   'remove_player_confirm': 'iz igre? Ova radnja se ne može poništiti.',
   'remove': 'UKLONI',
@@ -88,6 +91,7 @@ const Map<String, String> bsTranslations = {
 
   // Win Screen
   'winner': 'POBJEDNIK',
+  'winners': 'POBJEDNICI',
   'session_rankings': 'RANG LISTA SESIJE',
   'return_home': 'NAZAD NA POČETAK',
 
@@ -116,9 +120,9 @@ const Map<String, String> bsTranslations = {
       '4. Dodavanje Rundi\n\n'
       'Dodirnite "DODAJ RUNDU" da počnete unositi bodove za novu rundu. Odaberite svakog igrača i unesite njihove bodove koristeći predefinisane dugmad ili prilagođeno polje za unos. Dodirnite "DODAJ BOD" da pređete na sljedećeg igrača, ili "ZAVRŠI" kada završite sa svim igračima.\n\n'
       '5. Praćenje Napretka\n\n'
-      'Igrači se automatski sortiraju prema njihovom ukupnom bodovima (najniži prvi). Trenutna runda koja se unosi je istaknuta u teal boji. Završene runde se prikazuju kao kolone na desnoj strani.\n\n'
+      'Igrači se sortiraju uživo prema ukupnim bodovima (najniži prvi), uključujući bodove koji se unose. Jednaki rezultati dijele mjesto (1., 1., 3.). Redoslijed unosa ostaje isti tokom runde. Trenutna runda je istaknuta u teal boji. Završene runde se prikazuju kao kolone na desnoj strani.\n\n'
       '6. Završavanje Igre\n\n'
-      'Kada ste spremni, dodirnite "ZAVRŠI" da proglasite pobjednika. Igrač sa najnižim ukupnim bodovima pobjeđuje! Broj pobjeda pobjednika se automatski računa u sekciji Rang Lista.\n\n'
+      'Kada ste spremni, dodirnite "ZAVRŠI". Svi igrači s najnižim ukupnim rezultatom dijele pobjedu i svaki dobija jednu punu pobjedu u sekciji Rang Lista.\n\n'
       '7. Uklanjanje Igrača\n\n'
       'Možete ukloniti igrače tokom igre dodirivanjem X dugmeta pored njihovog imena. Najmanje 2 igrača moraju ostati u igri.\n\n'
       '8. Stanje Igre\n\n'

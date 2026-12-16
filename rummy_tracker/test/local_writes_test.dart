@@ -41,11 +41,17 @@ void main() {
         ),
       );
       unawaited(games.clearGameState());
-      unawaited(players.savePlayers([Player(id: '1', name: 'Player')]));
-      unawaited(players.incrementWin('1'));
+      unawaited(
+        players.savePlayers([
+          Player(id: '1', name: 'Player', wins: 4),
+          Player(id: '2', name: 'Other winner', wins: 2),
+          Player(id: '3', name: 'Non-winner', wins: 7),
+        ]),
+      );
+      unawaited(players.incrementWins({'1', '2'}));
       await LocalWrites.flush();
       expect(await games.loadGameState(), isNull);
-      expect((await players.loadPlayers()).single.wins, 1);
+      expect((await players.loadPlayers()).map((p) => p.wins), [5, 3, 7]);
     },
   );
 }

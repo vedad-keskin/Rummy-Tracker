@@ -69,7 +69,9 @@ const Map<String, String> enTranslations = {
   'exit': 'EXIT',
   'finish_game': 'FINISH GAME?',
   'finish_game_confirm':
-      'Are you sure you want to finish the game and declare the winner?',
+      'Finish the game? Every player tied for the lowest total receives one career win.',
+  'finish_save_failed': 'Could not save the result. Retry to finish the game.',
+  'retry': 'RETRY',
   'remove_player': 'REMOVE PLAYER?',
   'remove_player_confirm': 'from the game? This action cannot be undone.',
   'remove': 'REMOVE',
@@ -87,6 +89,7 @@ const Map<String, String> enTranslations = {
 
   // Win Screen
   'winner': 'WINNER',
+  'winners': 'WINNERS',
   'session_rankings': 'SESSION RANKINGS',
   'return_home': 'RETURN HOME',
 
@@ -115,9 +118,9 @@ const Map<String, String> enTranslations = {
       '4. Adding Rounds\n\n'
       'Tap "ADD ROUND" to start entering scores for a new round. Select each player and enter their score using preset buttons or the custom input field. Tap "ADD POINT" to move to the next player, or "COMPLETE" when finished with all players.\n\n'
       '5. Tracking Progress\n\n'
-      'Players are automatically sorted by their total score (lowest first). The current round being entered is highlighted in teal. Completed rounds appear as columns on the right.\n\n'
+      'Players are sorted live by their total score (lowest first), including scores being entered. Equal totals share a rank (1st, 1st, 3rd). The score-entry sequence stays fixed for the round. The current round is highlighted in teal. Completed rounds appear as columns on the right.\n\n'
       '6. Finishing the Game\n\n'
-      'When ready, tap "FINISH" to declare the winner. The player with the lowest total score wins! The winner\'s win count is automatically incremented in the Rankings section.\n\n'
+      'When ready, tap "FINISH". Every player with the lowest total score shares the win and receives one full career win in the Rankings section.\n\n'
       '7. Removing Players\n\n'
       'You can remove players during a game by tapping the X button next to their name. At least 2 players must remain in the game.\n\n'
       '8. Game State\n\n'

@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 import 'package:rummy_tracker/offline_db/player_service.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/game_flow/phase_three_win.dart';
+import 'package:rummy_tracker/game_flow/score_rank.dart';
 import 'package:rummy_tracker/offline_db/game_state_service.dart';
+import 'package:rummy_tracker/offline_db/local_writes.dart';
 
 class PhaseTwoTrackingScreen extends StatefulWidget {
   final List<Player> selectedPlayers;
@@ -34,7 +36,8 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
   Map<String, int>? _currentRound;
   final GameStateService _gameStateService = GameStateService();
   bool _isSyncingScroll = false;
-  List<int> _sortedPlayerIndices = [];
+  final List<String> _roundEntryPlayerIds = [];
+  bool _isFinishing = false;
   late List<Player> _activePlayers; // Mutable list of players still in the game
   Timer? _longPressTimer;
   final PlayerService _playerService = PlayerService();
@@ -49,10 +52,36 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
     // Load saved state if available
     if (widget.savedState != null) {
       final savedState = widget.savedState!;
+      // Saved indices refer to session order, which can differ from roster order.
+      final playersById = {
+        for (final player in _activePlayers) player.id: player,
+      };
+      _activePlayers = [
+        for (final id in savedState.selectedPlayerIds)
+          if (playersById.containsKey(id)) playersById[id]!,
+      ];
       _rounds.addAll(savedState.rounds);
       _currentRound = savedState.currentRound;
-      _currentPlayerIndex = savedState.currentPlayerIndex;
+      final savedIndex = savedState.currentPlayerIndex;
+      final currentId =
+          savedIndex >= 0 && savedIndex < savedState.selectedPlayerIds.length
+          ? savedState.selectedPlayerIds[savedIndex]
+          : null;
+      final restoredIndex = _activePlayers.indexWhere((p) => p.id == currentId);
+      _currentPlayerIndex = restoredIndex < 0 ? 0 : restoredIndex;
       _isInputExpanded = savedState.isInputExpanded;
+      if (_isInputExpanded) {
+        // Old saves have no sequence: reconstruct it from completed rounds.
+        final entryIds = savedState.roundEntryPlayerIds.isNotEmpty
+            ? savedState.roundEntryPlayerIds
+            : _playerIndicesByScore(
+                _getTotals(includeCurrentRound: false),
+              ).map((i) => _activePlayers[i].id);
+        _roundEntryPlayerIds.addAll({
+          ...entryIds.where(playersById.containsKey),
+          ..._activePlayers.map((p) => p.id),
+        });
+      }
 
       // Initialize controllers with saved scores or defaults
       for (var player in _activePlayers) {
@@ -72,14 +101,6 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
           _updateCurrentRound();
         });
       }
-    }
-
-    // Initialize sorted indices (original order)
-    _sortedPlayerIndices = List.generate(_activePlayers.length, (i) => i);
-
-    // If we have saved rounds, sort by current totals
-    if (_rounds.isNotEmpty) {
-      _sortPlayersByScore(animate: false);
     }
 
     // Set up scroll synchronization
@@ -145,8 +166,6 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
       });
     }
 
-    // Don't sort during point entry - order stays locked until round is complete
-
     // Save state whenever round is updated
     _saveGameState();
   }
@@ -164,36 +183,18 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
       currentPlayerIndex: _currentPlayerIndex,
       isInputExpanded: _isInputExpanded,
       scoreControllers: scoreControllersMap,
+      roundEntryPlayerIds: _roundEntryPlayerIds,
     );
 
     _gameStateService.saveGameState(gameState);
   }
 
   bool _isOnLastPlayer() {
-    // Check if current player is at the last position in sorted order
-    final currentSortedPosition = _sortedPlayerIndices.indexOf(
-      _currentPlayerIndex,
-    );
-    return currentSortedPosition == _sortedPlayerIndices.length - 1;
+    return _roundEntryPlayerIds.isNotEmpty &&
+        _activePlayers[_currentPlayerIndex].id == _roundEntryPlayerIds.last;
   }
 
-  String? _getWinningPlayerId(Map<String, int> totals) {
-    if (totals.isEmpty || _rounds.isEmpty) return null;
-
-    String? winnerId;
-    int lowestScore = 0;
-
-    totals.forEach((playerId, score) {
-      if (winnerId == null || score < lowestScore) {
-        lowestScore = score;
-        winnerId = playerId;
-      }
-    });
-
-    return winnerId;
-  }
-
-  Map<String, int> _getTotals() {
+  Map<String, int> _getTotals({bool includeCurrentRound = true}) {
     final Map<String, int> totals = {};
     for (var player in _activePlayers) {
       totals[player.id] = 0;
@@ -208,7 +209,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
       });
     }
     // Add current round being built (if exists)
-    if (_currentRound != null) {
+    if (includeCurrentRound && _currentRound != null) {
       _currentRound!.forEach((playerId, score) {
         if (totals.containsKey(playerId)) {
           totals[playerId] = (totals[playerId] ?? 0) + score;
@@ -218,29 +219,15 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
     return totals;
   }
 
-  void _sortPlayersByScore({bool animate = true}) {
-    final totals = _getTotals();
-
-    // Create list of indices sorted by score (lowest first = winning)
+  List<int> _playerIndicesByScore(Map<String, int> totals) {
     final newOrder = List.generate(_activePlayers.length, (i) => i);
     newOrder.sort((a, b) {
       final scoreA = totals[_activePlayers[a].id] ?? 0;
       final scoreB = totals[_activePlayers[b].id] ?? 0;
-      return scoreA.compareTo(scoreB);
+      final comparison = scoreA.compareTo(scoreB);
+      return comparison != 0 ? comparison : a.compareTo(b);
     });
-
-    if (animate) {
-      // Animate the reordering with a slight delay
-      Future.delayed(const Duration(milliseconds: 300), () {
-        if (mounted) {
-          setState(() {
-            _sortedPlayerIndices = newOrder;
-          });
-        }
-      });
-    } else {
-      _sortedPlayerIndices = newOrder;
-    }
+    return newOrder;
   }
 
   void _applyPreset(int value) {
@@ -260,24 +247,25 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
   }
 
   void _addPoint() {
-    // Find current player's position in the sorted list
-    final currentSortedPosition = _sortedPlayerIndices.indexOf(
-      _currentPlayerIndex,
+    final entryPosition = _roundEntryPlayerIds.indexOf(
+      _activePlayers[_currentPlayerIndex].id,
     );
 
-    // Move to next player in sorted order if available
-    if (currentSortedPosition < _sortedPlayerIndices.length - 1) {
-      final nextSortedPosition = currentSortedPosition + 1;
+    if (entryPosition >= 0 && entryPosition < _roundEntryPlayerIds.length - 1) {
       setState(() {
-        // Get the player index at the next sorted position
-        _currentPlayerIndex = _sortedPlayerIndices[nextSortedPosition];
+        _currentPlayerIndex = _activePlayers.indexWhere(
+          (p) => p.id == _roundEntryPlayerIds[entryPosition + 1],
+        );
       });
       _saveGameState();
 
       // Scroll to show the new current player at top
       const double rowHeight = 72.0;
       const double rowMargin = 8.0;
-      final double scrollTarget = nextSortedPosition * (rowHeight + rowMargin);
+      final displayPosition = _playerIndicesByScore(
+        _getTotals(),
+      ).indexOf(_currentPlayerIndex);
+      final double scrollTarget = displayPosition * (rowHeight + rowMargin);
 
       Future.delayed(const Duration(milliseconds: 50), () {
         if (_verticalController.hasClients) {
@@ -311,19 +299,17 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
 
     setState(() {
       _rounds.add(roundScores);
+      _isInputExpanded = false;
+      _currentRound = null;
+      _roundEntryPlayerIds.clear();
       // Reset all scores to 0
       for (var player in _activePlayers) {
         _scoreControllers[player.id]!.text = '0';
       }
-      _isInputExpanded = false;
-      _currentRound = null;
     });
 
     // Save state after round is finished
     _saveGameState();
-
-    // Sort players by score with animation
-    _sortPlayersByScore(animate: true);
 
     // Scroll to top to see the reordering
     Future.delayed(const Duration(milliseconds: 100), () {
@@ -345,14 +331,11 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
   }
 
   void _expandInput() {
-    // Ensure players are sorted when starting a new round
-    _sortPlayersByScore(animate: false);
+    final order = _playerIndicesByScore(_getTotals());
     setState(() {
+      _roundEntryPlayerIds.addAll(order.map((i) => _activePlayers[i].id));
       _isInputExpanded = true;
-      // Start with the first player in sorted order
-      _currentPlayerIndex = _sortedPlayerIndices.isNotEmpty
-          ? _sortedPlayerIndices[0]
-          : 0;
+      _currentPlayerIndex = order.first;
     });
     _saveGameState();
 
@@ -475,6 +458,8 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
 
   void _removePlayer(Player player, int playerIndex) {
     final languageService = context.read<LanguageService>();
+    final currentId = _activePlayers[_currentPlayerIndex].id;
+    final entryPosition = _roundEntryPlayerIds.indexOf(player.id);
 
     setState(() {
       // Remove from active players list
@@ -487,20 +472,17 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
       // Remove from current round if exists
       _currentRound?.remove(player.id);
 
-      // Adjust current player index if needed
-      if (_currentPlayerIndex >= _activePlayers.length) {
-        _currentPlayerIndex = _activePlayers.length - 1;
-      }
-      if (_currentPlayerIndex < 0) {
-        _currentPlayerIndex = 0;
-      }
-
-      // Rebuild sorted indices
-      _sortedPlayerIndices = List.generate(_activePlayers.length, (i) => i);
+      _roundEntryPlayerIds.remove(player.id);
+      final nextId = currentId != player.id
+          ? currentId
+          : _roundEntryPlayerIds.isNotEmpty
+          ? _roundEntryPlayerIds[entryPosition.clamp(
+              0,
+              _roundEntryPlayerIds.length - 1,
+            )]
+          : _activePlayers.first.id;
+      _currentPlayerIndex = _activePlayers.indexWhere((p) => p.id == nextId);
     });
-
-    // Re-sort players
-    _sortPlayersByScore(animate: false);
 
     // Save updated game state
     _saveGameState();
@@ -563,12 +545,8 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
         _currentRound![player.id] = 0;
       }
 
-      // Rebuild sorted indices
-      _sortedPlayerIndices = List.generate(_activePlayers.length, (i) => i);
+      if (_isInputExpanded) _roundEntryPlayerIds.add(player.id);
     });
-
-    // Re-sort players
-    _sortPlayersByScore(animate: false);
 
     // Save updated game state
     _saveGameState();
@@ -1211,7 +1189,6 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
                                   _rounds[roundIndex][player.id] = newScore;
                                 });
 
-                                _sortPlayersByScore(animate: true);
                                 _saveGameState();
 
                                 final messenger = ScaffoldMessenger.of(
@@ -1289,15 +1266,14 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
 
   void _cancelRound() {
     setState(() {
+      _isInputExpanded = false;
+      _currentRound = null;
+      _roundEntryPlayerIds.clear();
       // Reset all scores to 0
       for (var player in _activePlayers) {
         _scoreControllers[player.id]!.text = '0';
       }
-      _currentPlayerIndex = _sortedPlayerIndices.isNotEmpty
-          ? _sortedPlayerIndices[0]
-          : 0;
-      _isInputExpanded = false;
-      _currentRound = null;
+      _currentPlayerIndex = _playerIndicesByScore(_getTotals()).first;
     });
     _saveGameState();
   }
@@ -1375,105 +1351,133 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
     return true;
   }
 
-  void _declareWinner() {
+  Future<void> _declareWinner() async {
+    if (_isFinishing || _rounds.isEmpty || _isInputExpanded) return;
+    _isFinishing = true;
     final languageService = context.read<LanguageService>();
+    final totals = _getTotals();
+    final rankings = [
+      for (final i in _playerIndicesByScore(totals))
+        MapEntry(_activePlayers[i], totals[_activePlayers[i].id]!),
+    ];
+    final winnerIds = {
+      for (final entry in rankings)
+        if (scoreRank(totals.values, entry.value) == 1) entry.key.id,
+    };
+    bool awardRequested = false;
+    bool saving = false;
+    bool saveFailed = false;
 
-    showDialog<bool>(
+    final confirmed = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1B263B),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
-        ),
-        title: Text(
-          languageService.translate('finish_game'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 2,
-            fontFamily: 'serif',
-          ),
-        ),
-        content: Text(
-          languageService.translate('finish_game_confirm'),
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.8),
-            fontSize: 14,
-            fontFamily: 'serif',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(
-              languageService.translate('cancel'),
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.7),
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1,
-              ),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, updateDialog) => PopScope(
+          canPop: !awardRequested,
+          child: AlertDialog(
+            backgroundColor: const Color(0xFF1B263B),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
             ),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.of(context).pop(true);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFFD700),
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: Text(
-              languageService.translate('finish'),
+            title: Text(
+              languageService.translate('finish_game'),
               style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1,
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 2,
+                fontFamily: 'serif',
               ),
             ),
-          ),
-        ],
-      ),
-    ).then((confirmed) {
-      if (confirmed == true) {
-        final totals = _getTotals();
-        String? winnerId;
-        int maxNegative = 1;
-
-        totals.forEach((playerId, score) {
-          if (winnerId == null || score < maxNegative) {
-            maxNegative = score;
-            winnerId = playerId;
-          }
-        });
-
-        if (winnerId != null) {
-          // Clear game state when game is finished
-          _gameStateService.clearGameState();
-
-          final winner = _activePlayers.firstWhere((p) => p.id == winnerId);
-          // Create rankings list with all players and their scores
-          final rankings =
-              _activePlayers.map((player) {
-                return MapEntry(player, totals[player.id] ?? 0);
-              }).toList()..sort(
-                (a, b) => a.value.compareTo(b.value),
-              ); // Sort by score (lowest first)
-
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) =>
-                  PhaseThreeWinScreen(winner: winner, rankings: rankings),
+            content: Text(
+              languageService.translate(
+                saveFailed ? 'finish_save_failed' : 'finish_game_confirm',
+              ),
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.8),
+                fontSize: 14,
+                fontFamily: 'serif',
+              ),
             ),
-          );
-        }
-      }
-    });
+            actions: [
+              TextButton(
+                onPressed: awardRequested
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(false),
+                child: Text(
+                  languageService.translate('cancel'),
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.7),
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1,
+                  ),
+                ),
+              ),
+              ElevatedButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (saving) return;
+                        updateDialog(() => saving = true);
+                        try {
+                          if (!awardRequested) {
+                            awardRequested = true;
+                            await _playerService.incrementWins(winnerIds);
+                          }
+                          // A retry reuses the failed award snapshot, never increments again.
+                          await LocalWrites.flush();
+                          await _gameStateService.clearGameState();
+                          if (dialogContext.mounted) {
+                            Navigator.of(dialogContext).pop(true);
+                          }
+                        } catch (error) {
+                          debugPrint('Could not finish game: $error');
+                          if (dialogContext.mounted) {
+                            updateDialog(() {
+                              saving = false;
+                              saveFailed = true;
+                            });
+                          }
+                        }
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFFD700),
+                  foregroundColor: Colors.black,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: saving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(
+                        languageService.translate(
+                          saveFailed ? 'retry' : 'finish',
+                        ),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1,
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    _isFinishing = false;
+    if (confirmed == true && mounted) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PhaseThreeWinScreen(rankings: rankings),
+        ),
+      );
+    }
   }
 
   @override
@@ -1696,6 +1700,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
     final displayLabel = label ?? (value >= 0 ? '+$value' : '$value');
     final isHighlighted = _highlightedPreset == value;
     return GestureDetector(
+      key: ValueKey('preset-$value'),
       onTap: () => _applyPreset(value),
       behavior: HitTestBehavior.opaque,
       child: Container(
@@ -1738,7 +1743,8 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxHeight < 220 || constraints.maxWidth < 180;
+        final compact =
+            constraints.maxHeight < 220 || constraints.maxWidth < 180;
         final title = Text(
           language.translate('no_rounds'),
           textAlign: TextAlign.center,
@@ -1823,6 +1829,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
   Widget build(BuildContext context) {
     final languageService = context.watch<LanguageService>();
     final totals = _getTotals();
+    final sortedPlayerIndices = _playerIndicesByScore(totals);
 
     return PopScope(
       canPop: false,
@@ -1966,7 +1973,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
                                         itemBuilder: (context, i) {
                                           // Always use sorted order (players stay sorted by points)
                                           final playerIndex =
-                                              _sortedPlayerIndices[i];
+                                              sortedPlayerIndices[i];
                                           final player =
                                               _activePlayers[playerIndex];
                                           final total = totals[player.id] ?? 0;
@@ -1974,18 +1981,25 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
                                               _isInputExpanded &&
                                               playerIndex ==
                                                   _currentPlayerIndex;
-                                          final winningPlayerId =
-                                              _getWinningPlayerId(totals);
+                                          final position = scoreRank(
+                                            totals.values,
+                                            total,
+                                          );
                                           final isWinner =
                                               !_isInputExpanded &&
                                               _rounds.isNotEmpty &&
-                                              winningPlayerId == player.id;
+                                              position == 1;
                                           // Show rank when rounds exist or current round has scores
                                           final hasScores =
                                               _rounds.isNotEmpty ||
                                               _currentRound != null;
-                                          final rank = hasScores ? i + 1 : null;
+                                          final rank = hasScores
+                                              ? position
+                                              : null;
                                           return GestureDetector(
+                                            key: ValueKey(
+                                              'player-${player.id}',
+                                            ),
                                             onTap: () {
                                               if (_isInputExpanded) {
                                                 setState(() {
@@ -2091,8 +2105,11 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
                                                   itemBuilder: (context, pIndex) {
                                                     // Always use sorted order (players stay sorted by points)
                                                     final playerIndex =
-                                                        _sortedPlayerIndices[pIndex];
+                                                        sortedPlayerIndices[pIndex];
                                                     return AnimatedContainer(
+                                                      key: ValueKey(
+                                                        'scores-${_activePlayers[playerIndex].id}',
+                                                      ),
                                                       duration: const Duration(
                                                         milliseconds: 400,
                                                       ),
@@ -2317,6 +2334,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
                                 const SizedBox(width: 12),
                                 // Cancel button
                                 GestureDetector(
+                                  key: const ValueKey('cancel-round'),
                                   onTap: _cancelRound,
                                   behavior: HitTestBehavior.opaque,
                                   child: Container(

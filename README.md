@@ -7,10 +7,10 @@ A Flutter mobile app for tracking scores and all-time win rankings across Rummy 
 ## Features
 
 - **Live score tracking** — Add rounds one player at a time with preset score buttons (`-40`, `-140`, `-500`) or free-entry input
-- **Auto-sort leaderboard** — Players are re-ranked by total score after every round (lowest score wins)
+- **Auto-sort leaderboard** — Rankings update as scores are entered (lowest score wins); equal totals share a rank (1st, 1st, 3rd)
 - **Session resume** — In-progress games are auto-saved and can be resumed after closing the app
 - **Player management** — Add, rename, and delete players from a persistent roster
-- **All-time rankings** — Leaderboard tracking career wins across all sessions
+- **All-time rankings** — Every player tied for the lowest final total receives one full career win
 - **Dynamic game editing** — Edit past round scores, remove players mid-game, or add new players to an ongoing session
 - **Bilingual UI** — Full English and Bosnian language support, switchable at any time
 - **Animated UI** — Splash screen, card suit animations, score transitions, and screen change effects throughout
@@ -128,7 +128,7 @@ show it. See [Google's testing guide](https://developer.android.com/guide/playco
 
 ## Version
 
-**v3.2.5 (build 8)**
+**v3.2.7 (build 10)**
 
 To prepare another Google Play bundle, follow [RELEASE.md](RELEASE.md).
 For example: “Bump the version and prepare a bundle. What's new: …”
