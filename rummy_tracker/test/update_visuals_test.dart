@@ -8,6 +8,11 @@ void main() {
   ) async {
     Widget screen(double? value, {bool show = true, bool reduced = false}) =>
         MaterialApp(
+          theme: ThemeData(
+            textTheme: const TextTheme(
+              bodySmall: TextStyle(fontFamily: 'serif'),
+            ),
+          ),
           home: Scaffold(
             body: MediaQuery(
               data: MediaQueryData(disableAnimations: reduced),
@@ -42,10 +47,18 @@ void main() {
     expect(fill(), lessThan(.8));
     await tester.pump(const Duration(milliseconds: 400));
     expect(fill(), .8);
+    expect(find.text('80%'), findsOneWidget);
     await tester.pumpWidget(screen(.3, reduced: true));
     await tester.pump();
     expect(fill(), .3);
-    expect(find.textContaining('%'), findsNothing);
+    final progressText = tester.widget<Text>(find.text('30%'));
+    expect(progressText.textAlign, TextAlign.center);
+    expect(progressText.style!.fontFamily, 'serif');
+    expect(progressText.style!.decoration, TextDecoration.none);
+    expect(
+      tester.getCenter(find.text('30%')).dx,
+      tester.getCenter(find.byType(LinearProgressIndicator)).dx,
+    );
     expect(
       tester
           .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))

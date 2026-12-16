@@ -156,43 +156,68 @@ class _UpdateProgressState extends State<UpdateProgress>
       tween: Tween(begin: 0, end: target ?? 0),
       duration: reduced ? Duration.zero : const Duration(milliseconds: 400),
       curve: Curves.easeOutCubic,
-      builder: (context, fill, _) => RepaintBoundary(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(widget.pixel ? 0 : 7),
-          child: SizedBox(
-            height: 14,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                LinearProgressIndicator(
-                  value: target == null ? (reduced ? 0 : null) : fill,
-                  minHeight: 14,
-                  color: widget.color,
-                  backgroundColor: widget.backgroundColor,
-                  semanticsLabel: widget.label,
-                  semanticsValue: target == null
-                      ? null
-                      : '${(target * 100).round()}%',
-                ),
-                if (!reduced && target != null)
-                  ExcludeSemantics(
-                    child: AnimatedBuilder(
-                      animation: _bubbles,
-                      builder: (_, _) => CustomPaint(
-                        painter: _LiquidPainter(
-                          fill,
-                          _bubbles.value,
-                          widget.color,
-                          widget.pixel,
-                          Directionality.of(context) == TextDirection.rtl,
+      builder: (context, fill, _) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          RepaintBoundary(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(widget.pixel ? 0 : 7),
+              child: SizedBox(
+                height: 14,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    LinearProgressIndicator(
+                      value: target == null ? (reduced ? 0 : null) : fill,
+                      minHeight: 14,
+                      color: widget.color,
+                      backgroundColor: widget.backgroundColor,
+                      semanticsLabel: widget.label,
+                      semanticsValue: target == null
+                          ? null
+                          : '${(target * 100).round()}%',
+                    ),
+                    if (!reduced && target != null)
+                      ExcludeSemantics(
+                        child: AnimatedBuilder(
+                          animation: _bubbles,
+                          builder: (_, _) => CustomPaint(
+                            painter: _LiquidPainter(
+                              fill,
+                              _bubbles.value,
+                              widget.color,
+                              widget.pixel,
+                              Directionality.of(context) == TextDirection.rtl,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-              ],
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
+          if (target != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: SizedBox(
+                width: double.infinity,
+                child: ExcludeSemantics(
+                  child: Text(
+                    '${(fill * 100).round()}%',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      inherit: false,
+                      decoration: TextDecoration.none,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

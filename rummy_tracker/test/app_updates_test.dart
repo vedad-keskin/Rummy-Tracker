@@ -138,7 +138,15 @@ void main() {
     }
 
     expectUpdaterStyle('Downloading update…');
-    expect(find.textContaining('%'), findsNothing);
+    expect(find.text('50%'), findsOneWidget);
+    final percentage = tester.widget<Text>(find.text('50%'));
+    expect(percentage.style!.fontFamily, 'Roboto');
+    expect(percentage.style!.decoration, TextDecoration.none);
+    expect(percentage.textAlign, TextAlign.center);
+    expect(
+      tester.getCenter(find.text('50%')).dx,
+      tester.getCenter(find.byType(LinearProgressIndicator)).dx,
+    );
     expect(
       tester
           .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
@@ -164,7 +172,7 @@ void main() {
     expect(expanded.bottom, compact.bottom);
     expect(tester.state(find.byType(UpdateProgress)), same(progressState));
     expectUpdaterStyle('Update ready');
-    expect(find.textContaining('%'), findsNothing);
+    expect(find.text('100%'), findsOneWidget);
     TextStyle buttonTextStyle(String label) => tester
         .widget<RichText>(
           find.descendant(
