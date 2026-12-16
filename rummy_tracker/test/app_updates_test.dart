@@ -10,6 +10,7 @@ import 'package:rummy_tracker/layouts/main_layout.dart';
 import 'package:rummy_tracker/main.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/offline_db/local_writes.dart';
+import 'package:rummy_tracker/components/update_visuals.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -126,12 +127,61 @@ void main() {
     );
     await notify('downloading', downloaded: 50, total: 100);
     await settle();
+    void expectUpdaterStyle(String text) {
+      final rich = tester.widget<RichText>(
+        find.descendant(of: find.text(text), matching: find.byType(RichText)),
+      );
+      expect(rich.text.style!.fontFamily, 'Roboto');
+      expect(rich.text.style!.color, Colors.white);
+      expect(rich.text.style!.decoration, TextDecoration.none);
+      expect(rich.text.style!.inherit, isFalse);
+    }
+
+    expectUpdaterStyle('Downloading update…');
+    expect(find.textContaining('%'), findsNothing);
     expect(
       tester
           .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
           .value,
       closeTo(0.5, 0.01),
     );
+
+    final progressState = tester.state(find.byType(UpdateProgress));
+    final compact = tester.getRect(card);
+    await notify('downloaded');
+    await tester.pump(const Duration(milliseconds: 100));
+    final resizing = tester.getRect(card);
+    final actions = find.byKey(const ValueKey('play-update-actions'));
+    final actionOpacity = tester.widget<Opacity>(
+      find.descendant(of: actions, matching: find.byType(Opacity)).first,
+    );
+    expect(actionOpacity.opacity, inExclusiveRange(0, 1));
+    await settle();
+    final expanded = tester.getRect(card);
+    expect(expanded.height, greaterThan(compact.height));
+    expect(resizing.height, inExclusiveRange(compact.height, expanded.height));
+    expect(resizing.bottom, compact.bottom);
+    expect(expanded.bottom, compact.bottom);
+    expect(tester.state(find.byType(UpdateProgress)), same(progressState));
+    expectUpdaterStyle('Update ready');
+    expect(find.textContaining('%'), findsNothing);
+    TextStyle buttonTextStyle(String label) => tester
+        .widget<RichText>(
+          find.descendant(
+            of: find.text(label),
+            matching: find.byType(RichText),
+          ),
+        )
+        .text
+        .style!;
+    final laterStyle = buttonTextStyle('Later');
+    final restartStyle = buttonTextStyle('Restart');
+    expect(laterStyle.fontFamily, restartStyle.fontFamily);
+    expect(laterStyle.fontSize, restartStyle.fontSize);
+    expect(laterStyle.fontWeight, restartStyle.fontWeight);
+    code++;
+    await notify('downloading', downloaded: 50, total: 100);
+    await settle();
 
     await tester.tap(find.byTooltip('Hide update'));
     await tester.pump();

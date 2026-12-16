@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 import 'update_visuals.dart';
 
 import 'package:flutter/foundation.dart';
@@ -308,139 +307,185 @@ class _PlayUpdateHostState extends State<PlayUpdateHost>
       _Stage.saveFailed => 'update_save_failed_detail',
     });
     const radius = BorderRadius.all(Radius.circular(24));
-    return Material(
-      key: const ValueKey('play-update-card'),
-      color: Colors.transparent,
-      elevation: 8,
-      shadowColor: Colors.black.withValues(alpha: 0.35),
-      borderRadius: radius,
-      clipBehavior: Clip.antiAlias,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.45),
-            borderRadius: radius,
-            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+    const actionTextStyle = TextStyle(
+      fontFamily: 'Roboto',
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      decoration: TextDecoration.none,
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.4),
+            blurRadius: 40,
+            spreadRadius: -10,
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      failed
-                          ? Icons.refresh_rounded
-                          : Icons.system_update_rounded,
-                      color: failed
-                          ? Colors.redAccent
-                          : const Color(0xFF30E8BF),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        liveRegion: true,
-                        child: Text(
-                          title,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (downloading)
-                      IconButton(
-                        tooltip: tr('update_hide'),
-                        onPressed: () => setState(() => _hidden = true),
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          color: Colors.white70,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                if (!downloading && !(_stage == _Stage.ready))
-                  Text(
-                    detail,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Colors.white70,
-                      height: 1.5,
-                    ),
-                  ),
-                if (downloading || installing || _stage == _Stage.ready) ...[
-                  const SizedBox(height: 6),
-                  UpdateProgress(
-                    value: _stage == _Stage.ready
-                        ? 1
-                        : installing
-                        ? null
-                        : _progress,
-                    color: const Color(0xFF30E8BF),
-                    backgroundColor: Colors.white12,
-                    label: title,
-                    pixel: false,
-                  ),
-                ],
-                if (!downloading && !installing) ...[
-                  const SizedBox(height: 6),
-                  OverflowBar(
-                    alignment: MainAxisAlignment.end,
-                    spacing: 8,
-                    overflowSpacing: 8,
+        ],
+      ),
+      child: Material(
+        key: const ValueKey('play-update-card'),
+        color: const Color(0xFF173A48),
+        surfaceTintColor: Colors.transparent,
+        textStyle: Theme.of(
+          context,
+        ).textTheme.bodyMedium!.copyWith(decoration: TextDecoration.none),
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Builder(
+          builder: (context) {
+            final content = Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      TextButton(
-                        onPressed: () => setState(() => _hidden = true),
-                        style: TextButton.styleFrom(
-                          foregroundColor: Colors.white70,
-                          minimumSize: const Size(48, 48),
-                        ),
-                        child: Text(tr('update_later')),
+                      Icon(
+                        failed
+                            ? Icons.refresh_rounded
+                            : Icons.system_update_rounded,
+                        color: failed
+                            ? Colors.redAccent
+                            : const Color(0xFF30E8BF),
                       ),
-                      FilledButton.icon(
-                        onPressed: () => unawaited(
-                          _stage == _Stage.downloadFailed
-                              ? _check(userInitiated: true)
-                              : _install(),
-                        ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF30E8BF),
-                          foregroundColor: Colors.black,
-                          minimumSize: const Size(48, 48),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          textStyle: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        icon: Icon(
-                          _stage == _Stage.downloadFailed
-                              ? Icons.refresh
-                              : Icons.restart_alt,
-                        ),
-                        label: Text(
-                          tr(
-                            _stage == _Stage.downloadFailed ||
-                                    _stage == _Stage.saveFailed
-                                ? 'update_retry'
-                                : 'update_restart',
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          liveRegion: true,
+                          child: Text(
+                            title,
+                            style: Theme.of(context).textTheme.bodyMedium!
+                                .copyWith(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  decoration: TextDecoration.none,
+                                ),
                           ),
                         ),
                       ),
+                      if (downloading)
+                        IconButton(
+                          tooltip: tr('update_hide'),
+                          onPressed: () => setState(() => _hidden = true),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: Colors.white70,
+                          ),
+                        ),
                     ],
                   ),
+                  const SizedBox(height: 6),
+                  if (!downloading && !(_stage == _Stage.ready))
+                    Text(
+                      detail,
+                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                        color: Colors.white70,
+                        decoration: TextDecoration.none,
+                        height: 1.5,
+                      ),
+                    ),
+                  if (downloading || installing || _stage == _Stage.ready) ...[
+                    const SizedBox(height: 6),
+                    UpdateProgress(
+                      key: const ValueKey('play-update-progress'),
+                      value: _stage == _Stage.ready
+                          ? 1
+                          : installing
+                          ? null
+                          : _progress,
+                      color: const Color(0xFF30E8BF),
+                      backgroundColor: Colors.white12,
+                      label: title,
+                      pixel: false,
+                    ),
+                  ],
+                  if (!downloading && !installing) ...[
+                    const SizedBox(height: 6),
+                    TweenAnimationBuilder<double>(
+                      key: const ValueKey('play-update-actions'),
+                      tween: Tween(begin: 0, end: 1),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 250),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, value, child) => IgnorePointer(
+                        ignoring: value < 1,
+                        child: Opacity(
+                          opacity: value,
+                          child: Transform.translate(
+                            offset: Offset(0, 8 * (1 - value)),
+                            child: child,
+                          ),
+                        ),
+                      ),
+                      child: OverflowBar(
+                        alignment: MainAxisAlignment.end,
+                        spacing: 8,
+                        overflowSpacing: 8,
+                        children: [
+                          TextButton(
+                            onPressed: () => setState(() => _hidden = true),
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.white70,
+                              minimumSize: const Size(48, 48),
+                              textStyle: actionTextStyle,
+                            ),
+                            child: Text(tr('update_later')),
+                          ),
+                          FilledButton.icon(
+                            onPressed: () => unawaited(
+                              _stage == _Stage.downloadFailed
+                                  ? _check(userInitiated: true)
+                                  : _install(),
+                            ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF30E8BF),
+                              foregroundColor: Colors.black,
+                              minimumSize: const Size(48, 48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              textStyle: actionTextStyle,
+                            ),
+                            icon: Icon(
+                              _stage == _Stage.downloadFailed
+                                  ? Icons.refresh
+                                  : Icons.restart_alt,
+                            ),
+                            label: Text(
+                              tr(
+                                _stage == _Stage.downloadFailed ||
+                                        _stage == _Stage.saveFailed
+                                    ? 'update_retry'
+                                    : 'update_restart',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          ),
+              ),
+            );
+            // Bypass AnimatedSize: zero-duration layout changes can re-dirty it.
+            return MediaQuery.disableAnimationsOf(context)
+                ? content
+                : AnimatedSize(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.bottomCenter,
+                    child: content,
+                  );
+          },
         ),
       ),
     );

@@ -128,7 +128,7 @@ show it. See [Google's testing guide](https://developer.android.com/guide/playco
 
 ## Version
 
-**v3.2.3 (build 6)**
+**v3.2.5 (build 8)**
 
 To prepare another Google Play bundle, follow [RELEASE.md](RELEASE.md).
 For example: “Bump the version and prepare a bundle. What's new: …”

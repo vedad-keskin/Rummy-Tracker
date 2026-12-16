@@ -45,6 +45,16 @@ void main() {
     await tester.pumpWidget(screen(.3, reduced: true));
     await tester.pump();
     expect(fill(), .3);
+    expect(find.textContaining('%'), findsNothing);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .semanticsValue,
+      '30%',
+    );
+    await tester.pumpWidget(screen(null, reduced: true));
+    await tester.pump();
+    expect(find.textContaining('%'), findsNothing);
     await tester.pumpWidget(screen(.3, show: false));
     await tester.pump(const Duration(milliseconds: 500));
     expect(tester.getRect(find.byKey(const ValueKey('content'))), bounds);
