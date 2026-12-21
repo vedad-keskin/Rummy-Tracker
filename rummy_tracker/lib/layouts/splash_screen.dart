@@ -81,10 +81,15 @@ class _SplashScreenState extends State<SplashScreen>
           child: LayoutBuilder(
             builder: (context, constraints) {
               final size = constraints.biggest;
-              final logoSize = math.min(
-                300.0,
-                math.min(size.shortestSide * 0.62, (size.height - 64) / 2),
-              );
+              // Clamp at zero: the first frame can be laid out in a viewport
+              // shorter than 64px (e.g. 0x0 before the window is sized), which
+              // would otherwise make the logo and card sizes negative.
+              final logoSize = math
+                  .min(
+                    300.0,
+                    math.min(size.shortestSide * 0.62, (size.height - 64) / 2),
+                  )
+                  .clamp(0.0, 300.0);
               final center = Offset(size.width / 2, size.height / 2);
               return AnimatedBuilder(
                 animation: _controller,

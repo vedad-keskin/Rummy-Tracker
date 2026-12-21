@@ -16,6 +16,24 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('Intro survives a viewport shorter than its logo margin', (
+    tester,
+  ) async {
+    // Android can lay out the first frame before the window is sized; the
+    // splash must not produce negative logo/card sizes then.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 40);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(const MaterialApp(home: SplashScreen()));
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final size in [
     const Size(320, 568),
     const Size(360, 640),
