@@ -57,6 +57,9 @@ const Map<String, String> enTranslations = {
 
   // Tracking Screen
   'points_tracker': 'POINTS TRACKER',
+  'invalid_score': 'Enter a whole number from -2147483648 to 2147483647.',
+  'score_total_overflow':
+      'This score would exceed the supported total. Enter a smaller value.',
   'no_rounds': 'Ready to score',
   'no_rounds_hint': 'Add a round below to record your first scores.',
   'add_round': 'ADD ROUND',

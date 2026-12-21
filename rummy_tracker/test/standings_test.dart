@@ -6,6 +6,7 @@ import 'package:rummy_tracker/background.dart';
 import 'package:rummy_tracker/game_flow/phase_three_win.dart';
 import 'package:rummy_tracker/game_flow/phase_two_tracking.dart';
 import 'package:rummy_tracker/game_flow/score_rank.dart';
+import 'package:rummy_tracker/game_flow/score_validation.dart';
 import 'package:rummy_tracker/offline_db/game_state_service.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/offline_db/local_writes.dart';
@@ -13,6 +14,30 @@ import 'package:rummy_tracker/offline_db/player_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test(
+    'Scores reject malformed input and guard score and total boundaries',
+    () {
+      for (final input in [
+        '',
+        '-',
+        '1.5',
+        '0x10',
+        '2147483648',
+        '-2147483649',
+        '999999999999999999999999999',
+      ]) {
+        expect(parseScore(input), isNull);
+        expect(scoreError(input, []), 'invalid_score');
+      }
+      expect(parseScore('2147483647'), 2147483647);
+      expect(parseScore('-2147483648'), -2147483648);
+      expect(parseScore(' +0 '), 0);
+      expect(scoreError('1', [9223372036854775807]), 'score_total_overflow');
+      expect(scoreError('-1', [-9223372036854775808]), 'score_total_overflow');
+      expect(scoreError('0', [9223372036854775807]), isNull);
+      expect(scoreError('1', [-9223372036854775808]), isNull);
+    },
+  );
   test(
     'Ranks share places for every equal score, including positive totals',
     () {
@@ -121,7 +146,67 @@ void main() {
         ],
       ),
     );
+    final oldScore = find.descendant(
+      of: find.byKey(const ValueKey('scores-ana')),
+      matching: find.text('-40'),
+    );
+    final hold = await tester.startGesture(tester.getCenter(oldScore));
+    await tester.pump(const Duration(seconds: 3));
+    await hold.up();
+    await tester.pumpAndSettle();
+    await enter('999999999999999999999999999');
+    await tap('SAVE');
+    expect(find.byType(TextField), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '999999999999999999999999999',
+    );
+    await tester.tap(find.widgetWithText(TextButton, 'CANCEL'));
+    await tester.pumpAndSettle();
     await tap('ADD ROUND');
+    for (final invalid in [
+      '999999999999999999999999999',
+      '2147483648',
+      '-',
+      '',
+    ]) {
+      await enter(invalid);
+      await tap('ADD POINT');
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        invalid,
+      );
+      expect(
+        find.text('Enter a whole number from -2147483648 to 2147483647.'),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: row('ana'), matching: find.text('-40 p')),
+        findsOneWidget,
+      );
+      await tester.tap(row('ben'));
+      await tester.pumpAndSettle();
+      await tap('COMPLETE');
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        invalid,
+      );
+      if (invalid == '999999999999999999999999999') {
+        await flush();
+        final invalidDraft = (await games.loadGameState())!;
+        await close();
+        await open([ben, vedo, ana], invalidDraft);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          invalid,
+        );
+        await tap('ADD POINT');
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          invalid,
+        );
+      }
+    }
     await enter('-40');
     await tap('ADD POINT');
     await enter('-140');

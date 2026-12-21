@@ -6,6 +6,7 @@ import 'package:rummy_tracker/offline_db/player_service.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/game_flow/phase_three_win.dart';
 import 'package:rummy_tracker/game_flow/score_rank.dart';
+import 'package:rummy_tracker/game_flow/score_validation.dart';
 import 'package:rummy_tracker/offline_db/game_state_service.dart';
 import 'package:rummy_tracker/offline_db/local_writes.dart';
 
@@ -108,6 +109,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
     _roundsVerticalController.addListener(_syncRoundsToPlayers);
 
     // Save initial state
+    if (_isInputExpanded) _updateCurrentRound();
     _saveGameState();
   }
 
@@ -135,7 +137,9 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
     final bool wasNull = _currentRound == null;
 
     for (var player in _activePlayers) {
-      final value = int.tryParse(_scoreControllers[player.id]!.text) ?? 0;
+      final text = _scoreControllers[player.id]!.text;
+      if (_scoreError(player.id, text) != null) continue;
+      final value = parseScore(text)!;
       roundScores[player.id] = value;
       if (value != 0) {
         hasAnyScore = true;
@@ -194,6 +198,26 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
         _activePlayers[_currentPlayerIndex].id == _roundEntryPlayerIds.last;
   }
 
+  String? _scoreError(String id, String text, {int? replacingRound}) =>
+      scoreError(text, [
+        for (var i = 0; i < _rounds.length; i++)
+          if (i != replacingRound) _rounds[i][id] ?? 0,
+        if (replacingRound != null && _currentRound != null)
+          _currentRound![id] ?? 0,
+      ]);
+
+  bool _validateRound() {
+    for (var i = 0; i < _activePlayers.length; i++) {
+      final id = _activePlayers[i].id;
+      if (_scoreError(id, _scoreControllers[id]!.text) != null) {
+        setState(() => _currentPlayerIndex = i);
+        _saveGameState();
+        return false;
+      }
+    }
+    return true;
+  }
+
   Map<String, int> _getTotals({bool includeCurrentRound = true}) {
     final Map<String, int> totals = {};
     for (var player in _activePlayers) {
@@ -247,6 +271,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
   }
 
   void _addPoint() {
+    if (!_validateRound()) return;
     final entryPosition = _roundEntryPlayerIds.indexOf(
       _activePlayers[_currentPlayerIndex].id,
     );
@@ -290,10 +315,11 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
   }
 
   void _finishRound() {
+    if (!_validateRound()) return;
     final Map<String, int> roundScores = {};
 
     for (var player in _activePlayers) {
-      final value = int.tryParse(_scoreControllers[player.id]!.text) ?? 0;
+      final value = parseScore(_scoreControllers[player.id]!.text)!;
       roundScores[player.id] = value;
     }
 
@@ -1118,7 +1144,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
 
                       // Score Input Field
                       Container(
-                        height: 56,
+                        constraints: const BoxConstraints(minHeight: 56),
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.05),
@@ -1133,6 +1159,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
                         child: Center(
                           child: TextField(
                             controller: editController,
+                            onChanged: (_) => setDialogState(() {}),
                             keyboardType: const TextInputType.numberWithOptions(
                               signed: true,
                             ),
@@ -1144,7 +1171,23 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
                               fontWeight: FontWeight.w900,
                               fontFamily: 'monospace',
                             ),
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
+                              errorText:
+                                  _scoreError(
+                                        player.id,
+                                        editController.text,
+                                        replacingRound: roundIndex,
+                                      ) ==
+                                      null
+                                  ? null
+                                  : languageService.translate(
+                                      _scoreError(
+                                        player.id,
+                                        editController.text,
+                                        replacingRound: roundIndex,
+                                      )!,
+                                    ),
+                              errorMaxLines: 3,
                               border: InputBorder.none,
                               contentPadding: EdgeInsets.zero,
                               isDense: true,
@@ -1181,8 +1224,18 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
                           Expanded(
                             child: ElevatedButton(
                               onPressed: () {
-                                final newScore =
-                                    int.tryParse(editController.text) ?? 0;
+                                if (_scoreError(
+                                      player.id,
+                                      editController.text,
+                                      replacingRound: roundIndex,
+                                    ) !=
+                                    null) {
+                                  setDialogState(() {});
+                                  return;
+                                }
+                                final newScore = parseScore(
+                                  editController.text,
+                                )!;
                                 Navigator.of(dialogContext).pop();
 
                                 setState(() {
@@ -2437,8 +2490,9 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
                                 Expanded(
                                   flex: 2,
                                   child: Container(
-                                    height:
-                                        56, // Match button height (padding vertical 16 + content)
+                                    constraints: const BoxConstraints(
+                                      minHeight: 56,
+                                    ),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 16,
                                     ),
@@ -2470,7 +2524,27 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
                                           fontWeight: FontWeight.w900,
                                           fontFamily: 'monospace',
                                         ),
-                                        decoration: const InputDecoration(
+                                        decoration: InputDecoration(
+                                          errorText:
+                                              _scoreError(
+                                                    _activePlayers[_currentPlayerIndex]
+                                                        .id,
+                                                    _scoreControllers[_activePlayers[_currentPlayerIndex]
+                                                            .id]!
+                                                        .text,
+                                                  ) ==
+                                                  null
+                                              ? null
+                                              : languageService.translate(
+                                                  _scoreError(
+                                                    _activePlayers[_currentPlayerIndex]
+                                                        .id,
+                                                    _scoreControllers[_activePlayers[_currentPlayerIndex]
+                                                            .id]!
+                                                        .text,
+                                                  )!,
+                                                ),
+                                          errorMaxLines: 3,
                                           border: InputBorder.none,
                                           contentPadding: EdgeInsets.zero,
                                           isDense: true,

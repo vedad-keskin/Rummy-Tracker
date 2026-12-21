@@ -58,6 +58,9 @@ const Map<String, String> bsTranslations = {
 
   // Tracking Screen
   'points_tracker': 'PRAĆENJE BODOVA',
+  'invalid_score': 'Unesite cijeli broj od -2147483648 do 2147483647.',
+  'score_total_overflow':
+      'Ovi bodovi prelaze podržani zbir. Unesite manju vrijednost.',
   'no_rounds': 'Spremni za bodove',
   'no_rounds_hint': 'Dodajte rundu ispod i unesite prve bodove.',
   'add_round': 'DODAJ RUNDU',

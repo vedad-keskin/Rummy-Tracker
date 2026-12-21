@@ -26,7 +26,7 @@ Rummy uses a **lowest-score-wins** model. Points are negative:
 | Regular Win | −40 |
 | Going Out (Hand) | −140 |
 | Rummy Win | −500 |
-| Custom | any integer |
+| Custom | whole number from −2,147,483,648 to +2,147,483,647 |
 
 ---
 
