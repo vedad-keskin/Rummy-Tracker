@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:rummy_tracker/background.dart';
+import 'package:rummy_tracker/components/rank_style.dart';
 import 'package:provider/provider.dart';
 import 'package:rummy_tracker/offline_db/player_service.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
@@ -160,7 +161,7 @@ class _RankingScreenState extends State<RankingScreen> {
                 children: [
                   const SizedBox(height: 20),
                   // Header
-                  _AnimatedEntry(
+                  AnimatedEntry(
                     delay: 0,
                     child: Row(
                       children: [
@@ -239,23 +240,13 @@ class _RankingScreenState extends State<RankingScreen> {
                               final player = _players[index];
                               final rank = index + 1;
 
-                              Color rankColor = Colors.white70;
-                              double scale = 1.0;
-                              IconData? trophyIcon;
+                              final color = rankColor(rank);
+                              final scale = rank == 1 ? 1.05 : 1.0;
+                              final trophyIcon = rank <= 3
+                                  ? Icons.emoji_events_rounded
+                                  : null;
 
-                              if (rank == 1) {
-                                rankColor = const Color(0xFFFFD700); // Gold
-                                scale = 1.05;
-                                trophyIcon = Icons.emoji_events_rounded;
-                              } else if (rank == 2) {
-                                rankColor = const Color(0xFFC0C0C0); // Silver
-                                trophyIcon = Icons.emoji_events_rounded;
-                              } else if (rank == 3) {
-                                rankColor = const Color(0xFFCD7F32); // Bronze
-                                trophyIcon = Icons.emoji_events_rounded;
-                              }
-
-                              return _AnimatedEntry(
+                              return AnimatedEntry(
                                 delay: 200 + (index * 100),
                                 child: Transform.scale(
                                   scale: scale,
@@ -270,7 +261,7 @@ class _RankingScreenState extends State<RankingScreen> {
                                       ),
                                       borderRadius: BorderRadius.circular(20),
                                       border: Border.all(
-                                        color: rankColor.withValues(
+                                        color: color.withValues(
                                           alpha: rank <= 3 ? 0.4 : 0.1,
                                         ),
                                         width: rank <= 3 ? 1.5 : 1,
@@ -285,12 +276,12 @@ class _RankingScreenState extends State<RankingScreen> {
                                               width: 48,
                                               height: 48,
                                               decoration: BoxDecoration(
-                                                color: rankColor.withValues(
+                                                color: color.withValues(
                                                   alpha: 0.1,
                                                 ),
                                                 shape: BoxShape.circle,
                                                 border: Border.all(
-                                                  color: rankColor.withValues(
+                                                  color: color.withValues(
                                                     alpha: 0.2,
                                                   ),
                                                 ),
@@ -299,7 +290,7 @@ class _RankingScreenState extends State<RankingScreen> {
                                                 child: Text(
                                                   rank.toString(),
                                                   style: TextStyle(
-                                                    color: rankColor,
+                                                    color: color,
                                                     fontWeight: FontWeight.bold,
                                                     fontSize: 18,
                                                   ),
@@ -312,7 +303,7 @@ class _RankingScreenState extends State<RankingScreen> {
                                                 right: -3,
                                                 child: Icon(
                                                   trophyIcon,
-                                                  color: rankColor,
+                                                  color: color,
                                                   size: 20,
                                                   shadows: [
                                                     Shadow(
@@ -343,7 +334,7 @@ class _RankingScreenState extends State<RankingScreen> {
                                             Text(
                                               '${player.wins}',
                                               style: TextStyle(
-                                                color: rankColor,
+                                                color: color,
                                                 fontSize: 24,
                                                 fontWeight: FontWeight.w900,
                                                 fontFamily: 'monospace',
@@ -352,8 +343,8 @@ class _RankingScreenState extends State<RankingScreen> {
                                             Text(
                                               languageService.translate('wins'),
                                               style: TextStyle(
-                                                color: rankColor.withOpacity(
-                                                  0.5,
+                                                color: color.withValues(
+                                                  alpha: 0.5,
                                                 ),
                                                 fontSize: 10,
                                                 letterSpacing: 2,
@@ -376,32 +367,6 @@ class _RankingScreenState extends State<RankingScreen> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _AnimatedEntry extends StatelessWidget {
-  final Widget child;
-  final int delay;
-
-  const _AnimatedEntry({required this.child, required this.delay});
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 800),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, child) {
-        return Opacity(
-          opacity: value,
-          child: Transform.translate(
-            offset: Offset(0, 30 * (1 - value)),
-            child: child,
-          ),
-        );
-      },
-      child: child,
     );
   }
 }
