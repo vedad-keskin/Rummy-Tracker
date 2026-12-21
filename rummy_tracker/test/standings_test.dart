@@ -491,7 +491,7 @@ void main() {
           findsOneWidget,
         );
         for (final entry in rankings) {
-          expect(find.text(entry.key.name.toUpperCase()), findsNWidgets(2));
+          expect(find.text(entry.key.name.toUpperCase()), findsOneWidget);
         }
         expect(find.text('#1'), findsNWidgets(3));
         expect(tester.takeException(), isNull);

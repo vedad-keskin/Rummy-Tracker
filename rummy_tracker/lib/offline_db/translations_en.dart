@@ -93,7 +93,9 @@ const Map<String, String> enTranslations = {
   // Win Screen
   'winner': 'WINNER',
   'winners': 'WINNERS',
-  'session_rankings': 'SESSION RANKINGS',
+  'play_again': 'PLAY AGAIN',
+  'score_progress': 'SCORE PROGRESS',
+  'round': 'ROUND',
   'return_home': 'RETURN HOME',
 
   // Team Credits

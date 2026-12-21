@@ -95,7 +95,9 @@ const Map<String, String> bsTranslations = {
   // Win Screen
   'winner': 'POBJEDNIK',
   'winners': 'POBJEDNICI',
-  'session_rankings': 'RANG LISTA SESIJE',
+  'play_again': 'IGRAJ PONOVO',
+  'score_progress': 'TOK BODOVA',
+  'round': 'RUNDA',
   'return_home': 'NAZAD NA POČETAK',
 
   // Team Credits

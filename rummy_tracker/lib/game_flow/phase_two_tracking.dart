@@ -1527,7 +1527,10 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => PhaseThreeWinScreen(rankings: rankings),
+          builder: (_) => PhaseThreeWinScreen(
+            rankings: rankings,
+            rounds: [..._rounds, ?_currentRound],
+          ),
         ),
       );
     }
