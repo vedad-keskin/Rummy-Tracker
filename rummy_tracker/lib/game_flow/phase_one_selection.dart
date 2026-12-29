@@ -32,7 +32,9 @@ class _PhaseOneScreenState extends State<PhaseOneScreen> {
 
   Future<void> _loadPlayers() async {
     final players = await _playerService.loadPlayers();
-    final savedIds = await _playerService.loadSelectedPlayerIds();
+    final storedIds = await _playerService.loadSelectedPlayerIds();
+    // Players deleted since the last game must not count as selected.
+    final savedIds = storedIds.intersection({for (final p in players) p.id});
 
     setState(() {
       _allPlayers = players;
@@ -51,6 +53,7 @@ class _PhaseOneScreenState extends State<PhaseOneScreen> {
         _saveSelection();
       } else {
         _selectedPlayerIds.addAll(savedIds);
+        if (savedIds.length != storedIds.length) _saveSelection();
       }
     });
   }

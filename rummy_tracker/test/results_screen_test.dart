@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -13,7 +15,6 @@ void main() {
   testWidgets('Results chart, extra standings and play again fit and work', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 700);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -21,6 +22,10 @@ void main() {
     final players = [
       for (var i = 0; i < 6; i++) Player(id: '$i', name: 'Player number $i'),
     ];
+    // The selection screen only keeps players that are still in the roster.
+    SharedPreferences.setMockInitialValues({
+      'rummy_players': jsonEncode([for (final p in players) p.toJson()]),
+    });
     final rounds = [
       {for (var i = 0; i < 6; i++) '$i': i * 15 - 20},
       {for (var i = 0; i < 6; i++) '$i': i * 10},
