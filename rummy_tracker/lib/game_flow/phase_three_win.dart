@@ -4,6 +4,7 @@ import 'package:rummy_tracker/background.dart';
 import 'package:rummy_tracker/components/rank_style.dart';
 import 'package:rummy_tracker/game_flow/phase_one_selection.dart';
 import 'package:rummy_tracker/game_flow/score_chart.dart';
+import 'package:rummy_tracker/game_flow/score_format.dart';
 import 'package:rummy_tracker/game_flow/score_rank.dart';
 import 'package:rummy_tracker/layouts/main_layout.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
@@ -337,13 +338,18 @@ class _PodiumSpot extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            '$score',
-            style: TextStyle(
-              color: score < 0 ? teal : Colors.white70,
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-              fontFamily: 'monospace',
+          // Huge totals shrink to the podium's width instead of wrapping.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              formatScore(score),
+              maxLines: 1,
+              style: TextStyle(
+                color: score < 0 ? teal : Colors.white70,
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+                fontFamily: 'monospace',
+              ),
             ),
           ),
           const SizedBox(height: 6),
@@ -456,13 +462,20 @@ class _StandingRow extends StatelessWidget {
               ),
             ),
           ),
-          Text(
-            '$score',
-            style: TextStyle(
-              color: score < 0 ? teal : Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              fontFamily: 'monospace',
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 140),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                formatScore(score),
+                maxLines: 1,
+                style: TextStyle(
+                  color: score < 0 ? teal : Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  fontFamily: 'monospace',
+                ),
+              ),
             ),
           ),
         ],

@@ -6,12 +6,14 @@ A Flutter mobile app for tracking scores and all-time win rankings across Rummy 
 
 ## Features
 
-- **Live score tracking** — Add rounds one player at a time with preset score buttons (`-40`, `-140`, `-500`) or free-entry input
-- **Auto-sort leaderboard** — Rankings update as scores are entered (lowest score wins); equal totals share a rank (1st, 1st, 3rd)
+- **Score sheet** — The game is written out like a paper score pad: one column per player, one line per round, totals on top
+- **Quick entry** — Score each player left to right with the Win, Hand and Rummy buttons (`-40`, `-140`, `-500`) or the keypad, and see the new total as you type
+- **Live places** — Each player's place updates with every score and the leader's column turns yellow (lowest score wins); equal totals share a rank (1st, 1st, 3rd)
+- **Fits any screen** — Landscape puts the keypad beside the sheet, larger groups scroll sideways, and very large scores shrink or shorten (`2.1B`) instead of overlapping
 - **Session resume** — In-progress games are auto-saved and can be resumed after closing the app
 - **Player management** — Add, rename, and delete players from a persistent roster
 - **All-time rankings** — Every player tied for the lowest final total receives one full career win
-- **Dynamic game editing** — Edit past round scores, remove players mid-game, or add new players to an ongoing session
+- **Dynamic game editing** — Tap any past score to correct it, and add or remove players mid-game from the Players button
 - **Bilingual UI** — Full English and Bosnian language support, switchable at any time
 - **Animated UI** — Splash screen, card suit animations, score transitions, and screen change effects throughout
 
@@ -37,7 +39,7 @@ Rummy uses a **lowest-score-wins** model. Points are negative:
 | Splash | Animated launch screen with orbiting card suit symbols |
 | Main Menu | Entry point with Play, Players, and Rankings navigation |
 | Player Selection | Choose 2+ players from the roster to start a game |
-| Score Tracking | Core game screen — round entry, live table, and game controls |
+| Score Tracking | Core game screen — the score sheet, round entry, and game controls |
 | Winner Screen | Celebration screen showing the winner and final session standings |
 | Players | Add, edit, and delete the player roster |
 | Rankings | All-time win leaderboard with gold/silver/bronze styling |
@@ -68,6 +70,7 @@ lib/
 ├── game_flow/
 │   ├── phase_one_selection.dart       # Player selection
 │   ├── phase_two_tracking.dart        # Live score tracking
+│   ├── tracking/                      # Score sheet, keypad, and bottom sheets
 │   └── phase_three_win.dart           # Winner celebration
 ├── players_section/
 │   └── players_screen.dart            # Player CRUD

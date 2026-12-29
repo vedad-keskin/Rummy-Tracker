@@ -5,8 +5,10 @@ import 'package:provider/provider.dart';
 import 'package:rummy_tracker/background.dart';
 import 'package:rummy_tracker/game_flow/phase_three_win.dart';
 import 'package:rummy_tracker/game_flow/phase_two_tracking.dart';
+import 'package:rummy_tracker/game_flow/score_format.dart';
 import 'package:rummy_tracker/game_flow/score_rank.dart';
 import 'package:rummy_tracker/game_flow/score_validation.dart';
+import 'package:rummy_tracker/game_flow/tracking/score_pad.dart';
 import 'package:rummy_tracker/offline_db/game_state_service.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/offline_db/local_writes.dart';
@@ -60,12 +62,53 @@ void main() {
     },
   );
 
+  test('Keypad edits build signed whole numbers', () {
+    String type(List<String> keys, {String from = '0', bool fresh = true}) {
+      var text = from;
+      for (final key in keys) {
+        text = applyPadKey(text, key, fresh: fresh);
+        fresh = false;
+      }
+      return text;
+    }
+
+    expect(type(['4', '0']), '40');
+    expect(type(['sign', '4', '0']), '-40');
+    expect(type(['4', '0', 'sign']), '-40');
+    expect(type(['sign'], from: '-40', fresh: false), '40');
+    // A preset or a new player starts fresh: the next digit replaces it.
+    expect(type(['7'], from: '-140'), '7');
+    expect(type(['7'], from: '-140', fresh: false), '-1407');
+    expect(type(['back'], from: '-140', fresh: false), '-14');
+    expect(type(['back', 'back'], from: '-4', fresh: false), '0');
+    expect(type(['back'], from: '-4', fresh: false), '-');
+    expect(type(['clear'], from: '-140', fresh: false), '0');
+    expect(type(['0', '0', '5']), '5');
+    // Ten digits reach past the int32 range so the range error can show.
+    expect(type('99999999999'.split('')), '9999999999');
+    expect(parseScore(type('2147483648'.split(''))), isNull);
+    expect(type(['3'], from: '1.5', fresh: false), '153');
+    expect(formatScore(200), '+200');
+    expect(formatScore(-40), '-40');
+    expect(formatScore(0), '0');
+  });
+
+  test('Sheet scores use a true minus and shorten only huge numbers', () {
+    expect(sheetScore(200), '200');
+    expect(sheetScore(-40), '−40');
+    expect(compactScore(-500), '−500');
+    expect(compactScore(12345), '12.3K');
+    expect(compactScore(999999), '999.9K');
+    expect(compactScore(-2147483648), '−2.1B');
+    expect(compactScore(4294967296000), '4.2T');
+  });
+
   testWidgets('Live standings, resume, cancellation and shared career awards', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(1000, 1800);
+    tester.view.physicalSize = const Size(412, 915);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     final ana = Player(id: 'ana', name: 'QA_Ana', wins: 4);
@@ -74,23 +117,46 @@ void main() {
     final service = PlayerService();
     final games = GameStateService();
     await service.savePlayers([vedo, ana, ben]);
+    const rangeError = 'Enter a whole number from -2147483648 to 2147483647.';
 
-    Finder button(String text) => find.widgetWithText(ElevatedButton, text);
-    Finder row(String id) => find.byKey(ValueKey('player-$id'));
-    void rank(String id, String text) {
-      expect(
-        find.descendant(of: row(id), matching: find.text(text)),
-        findsOneWidget,
-      );
-    }
-
-    void aligned(String id) {
-      expect(
-        tester.getTopLeft(row(id)).dy,
-        tester.getTopLeft(find.byKey(ValueKey('scores-$id'))).dy,
-      );
-    }
-
+    // Scores are shown with a true minus sign; the checks use a plain one.
+    String plain(String? text) => text!.replaceFirst('−', '-');
+    Finder cell(int round, String id) =>
+        find.byKey(ValueKey('cell-${round - 1}-$id'));
+    String score(int round, String id) => plain(
+      tester
+          .widget<Text>(
+            find.descendant(of: cell(round, id), matching: find.byType(Text)),
+          )
+          .data,
+    );
+    void rank(String id, int place) => expect(
+      tester.widget<Text>(find.byKey(ValueKey('rank-$id'))).data,
+      ['1st', '2nd', '3rd'][place - 1],
+    );
+    void total(String id, String text) => expect(
+      plain(
+        tester
+            .widget<Text>(
+              find.descendant(
+                of: find.byKey(ValueKey('total-$id')),
+                matching: find.byType(Text),
+              ),
+            )
+            .data,
+      ),
+      text,
+    );
+    String shown() => plain(
+      tester.widget<Text>(find.byKey(const ValueKey('score-display'))).data,
+    );
+    void nextSays(String text) => expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('pad-next')),
+        matching: find.text(text),
+      ),
+      findsOneWidget,
+    );
     Future<void> flush() async => tester.runAsync(() => LocalWrites.flush());
     Future<void> close() async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -98,11 +164,7 @@ void main() {
       await flush();
     }
 
-    Future<void> open(
-      List<Player> players,
-      GameState state, {
-      double scale = 0.7,
-    }) async {
+    Future<void> open(List<Player> players, GameState state) async {
       await tester.pumpWidget(
         MultiProvider(
           providers: [
@@ -110,13 +172,6 @@ void main() {
             ChangeNotifierProvider(create: (_) => BackgroundService()),
           ],
           child: MaterialApp(
-            // Ahem is wider than Android's monospace font in the fixed score cells.
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: TextScaler.linear(scale)),
-              child: child!,
-            ),
             home: PhaseTwoTrackingScreen(
               selectedPlayers: players,
               savedState: state,
@@ -127,15 +182,29 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> enter(String score) async {
-      await tester.enterText(find.byType(TextField), score);
+    Future<void> key(String name) async {
+      await tester.tap(find.byKey(ValueKey('key-$name')));
       await tester.pumpAndSettle();
     }
 
-    Future<void> tap(String text) async {
-      await tester.tap(button(text));
+    // Clears, then types [score] on the keypad: '-' presses the sign key.
+    Future<void> enter(String score) async {
+      await tester.longPress(find.byKey(const ValueKey('key-back')));
+      await tester.pumpAndSettle();
+      for (final char in score.split('')) {
+        await key(char == '-' ? 'sign' : char);
+      }
+    }
+
+    Future<void> tapOn(Finder finder) async {
+      await tester.tap(finder);
       await tester.pumpAndSettle();
     }
+
+    Future<void> tap(String key) => tapOn(find.byKey(ValueKey(key)));
+    Future<void> next() => tap('pad-next');
+    Future<void> confirm(String text) =>
+        tapOn(find.widgetWithText(ElevatedButton, text));
 
     await open(
       [ana, vedo, ben],
@@ -146,93 +215,91 @@ void main() {
         ],
       ),
     );
-    final oldScore = find.descendant(
-      of: find.byKey(const ValueKey('scores-ana')),
-      matching: find.text('-40'),
-    );
-    final hold = await tester.startGesture(tester.getCenter(oldScore));
-    await tester.pump(const Duration(seconds: 3));
-    await hold.up();
+    expect(find.text('Round 2'), findsOneWidget);
+
+    // Tapping a past score corrects it in place.
+    await tapOn(cell(1, 'ana'));
+    expect(find.text('Round 1'), findsOneWidget);
+    await enter('2147483648');
+    await next();
+    expect(shown(), '2147483648');
+    expect(find.text(rangeError), findsOneWidget);
+    await tap('pad-back');
+    expect(score(1, 'ana'), '-40');
+    total('ana', '-40');
+    await tapOn(cell(1, 'ana'));
+    await tap('preset--140');
+    // The total follows along while typing, but is saved only on Save.
+    total('ana', '-140');
+    await flush();
+    expect((await games.loadGameState())!.rounds.single['ana'], -40);
+    await next();
+    expect(score(1, 'ana'), '-140');
+    total('ana', '-140');
+    await flush();
+    expect((await games.loadGameState())!.rounds.single['ana'], -140);
+    await tapOn(cell(1, 'ana'));
+    await enter('-40');
+    // System back closes the correction without saving it or leaving.
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await enter('999999999999999999999999999');
-    await tap('SAVE');
-    expect(find.byType(TextField), findsOneWidget);
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      '999999999999999999999999999',
-    );
-    await tester.tap(find.widgetWithText(TextButton, 'CANCEL'));
-    await tester.pumpAndSettle();
-    await tap('ADD ROUND');
-    for (final invalid in [
-      '999999999999999999999999999',
-      '2147483648',
-      '-',
-      '',
-    ]) {
+    expect(score(1, 'ana'), '-140');
+    await tapOn(cell(1, 'ana'));
+    await enter('-40');
+    await next();
+    expect(score(1, 'ana'), '-40');
+
+    await tap('write-line');
+    expect(find.byKey(const ValueKey('write-round')), findsNothing);
+    expect(shown(), '');
+    for (final invalid in ['2147483648', '-']) {
       await enter(invalid);
-      await tap('ADD POINT');
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        invalid,
-      );
-      expect(
-        find.text('Enter a whole number from -2147483648 to 2147483647.'),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: row('ana'), matching: find.text('-40 p')),
-        findsOneWidget,
-      );
-      await tester.tap(row('ben'));
-      await tester.pumpAndSettle();
-      await tap('COMPLETE');
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        invalid,
-      );
-      if (invalid == '999999999999999999999999999') {
+      await next();
+      expect(shown(), invalid);
+      expect(find.text(rangeError), findsOneWidget);
+      total('ana', '-40');
+      await tapOn(cell(2, 'ben'));
+      await next();
+      // The blocked round returns to the invalid entry.
+      expect(shown(), invalid);
+      if (invalid == '2147483648') {
         await flush();
         final invalidDraft = (await games.loadGameState())!;
         await close();
         await open([ben, vedo, ana], invalidDraft);
-        expect(
-          tester.widget<TextField>(find.byType(TextField)).controller!.text,
-          invalid,
-        );
-        await tap('ADD POINT');
-        expect(
-          tester.widget<TextField>(find.byType(TextField)).controller!.text,
-          invalid,
-        );
+        expect(shown(), invalid);
+        await next();
+        expect(shown(), invalid);
+        expect(find.text(rangeError), findsOneWidget);
       }
     }
     await enter('-40');
-    await tap('ADD POINT');
+    final columns = {
+      for (final id in ['ana', 'vedo', 'ben'])
+        id: tester.getRect(cell(1, id)).left,
+    };
+    await next();
     await enter('-140');
-    rank('vedo', '1ST');
-    rank('ana', '2ND');
-    expect(
-      tester.getTopLeft(row('vedo')).dy,
-      lessThan(tester.getTopLeft(row('ana')).dy),
-    );
-    aligned('ana');
-    aligned('vedo');
-    await tester.tap(find.byKey(const ValueKey('preset--40')));
-    await tester.pumpAndSettle();
-    rank('ana', '1ST');
-    await tester.tap(find.byKey(const ValueKey('preset--140')));
-    await tester.pumpAndSettle();
-    rank('vedo', '1ST');
+    rank('vedo', 1);
+    rank('ana', 2);
+    // Places change; columns never move.
+    for (final entry in columns.entries) {
+      expect(tester.getRect(cell(1, entry.key)).left, entry.value);
+    }
+    await tap('preset--40');
+    rank('ana', 1);
+    await tap('preset--140');
+    rank('vedo', 1);
     await enter('0');
-    rank('ana', '1ST');
+    rank('ana', 1);
     await enter('-80');
-    rank('ana', '1ST');
-    rank('vedo', '1ST');
+    rank('ana', 1);
+    rank('vedo', 1);
     await enter('-140');
+    total('vedo', '-140');
     expect(
-      find.descendant(of: row('vedo'), matching: find.text('-140 p')),
-      findsOneWidget,
+      tester.widget<Text>(find.byKey(const ValueKey('entry-summary'))).data,
+      'Total 0 → −140',
     );
     await flush();
     final partial = (await games.loadGameState())!;
@@ -242,38 +309,68 @@ void main() {
 
     // Roster order differs from the saved session order after mid-game additions.
     await open([ben, vedo, ana], partial);
-    rank('vedo', '1ST');
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      '-140',
-    );
-    await tap('ADD POINT');
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      '0',
-    );
-    expect(button('COMPLETE'), findsOneWidget);
+    rank('vedo', 1);
+    expect(shown(), '-140');
+    await tap('pad-back');
+    expect(shown(), '-40');
+    await next();
+    await next();
+    expect(shown(), '');
+    nextSays('Save round');
+    // A past score can be corrected mid-round without losing the draft.
+    await tapOn(cell(1, 'ben'));
+    await enter('100');
+    await next();
+    expect(score(1, 'ben'), '100');
+    expect(score(2, 'vedo'), '-140');
     await enter('200');
-    await tap('COMPLETE');
-    rank('vedo', '1ST');
-    rank('ana', '2ND');
+    await next();
+    rank('vedo', 1);
+    rank('ana', 2);
+    expect(find.text('Round 3'), findsOneWidget);
     await flush();
     final completed = (await games.loadGameState())!;
     expect(completed.rounds.last, {'ana': -40, 'vedo': -140, 'ben': 200});
     expect(completed.roundEntryPlayerIds, isEmpty);
-    await tap('ADD ROUND');
+    await tap('write-round');
     await enter('500');
-    rank('ana', '1ST');
-    await tester.tap(find.byKey(const ValueKey('cancel-round')));
-    await tester.pumpAndSettle();
-    rank('vedo', '1ST');
+    rank('ana', 3);
+    total('ana', '420');
+    // Closing asks before throwing typed scores away.
+    await tap('close');
+    await tapOn(find.widgetWithText(TextButton, 'Keep writing'));
+    expect(shown(), '500');
+    await tap('close');
+    await confirm('Discard round');
+    total('ana', '-80');
+    rank('vedo', 1);
+    await tap('write-round');
+    await tap('close');
+    expect(find.byKey(const ValueKey('write-round')), findsOneWidget);
     await close();
 
     // A legacy partial save reconstructs entry order from completed scores.
     final legacy = partial.toJson()..remove('roundEntryPlayerIds');
     await open([ben, ana, vedo], GameState.fromJson(legacy));
-    await tap('ADD POINT');
-    expect(button('COMPLETE'), findsOneWidget);
+    await next();
+    nextSays('Save round');
+    await close();
+
+    // Drafts saved by older versions may hold text the keypad cannot type.
+    await open(
+      [ana, ben],
+      GameState(
+        selectedPlayerIds: ['ana', 'ben'],
+        rounds: [],
+        scoreControllers: {'ana': '999999999999999999999999999', 'ben': '0'},
+        isInputExpanded: true,
+        roundEntryPlayerIds: ['ana', 'ben'],
+      ),
+    );
+    expect(shown(), '999999999999999999999999999');
+    await next();
+    expect(find.text(rangeError), findsOneWidget);
+    expect(shown(), '999999999999999999999999999');
     await close();
 
     // First-round resume also sorts provisional totals before any completed round.
@@ -289,9 +386,9 @@ void main() {
         roundEntryPlayerIds: ['ana', 'vedo', 'ben'],
       ),
     );
-    rank('vedo', '1ST');
-    await tap('ADD POINT');
-    expect(button('COMPLETE'), findsOneWidget);
+    rank('vedo', 1);
+    await next();
+    nextSays('Save round');
     await close();
 
     // Adding a player appends to entry order; removing an earlier player keeps
@@ -305,38 +402,39 @@ void main() {
         ],
       ),
     );
-    await tap('ADD ROUND');
-    await tap('ADD POINT');
-    expect(button('COMPLETE'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.person_add_rounded));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Vedo'));
-    await tester.pumpAndSettle();
-    expect(button('ADD POINT'), findsOneWidget);
+    await tap('write-round');
+    await next();
+    nextSays('Save round');
+    await tap('players');
+    expect(find.text('Remove'), findsNothing);
+    await confirm('Add player');
+    await tap('add-vedo');
+    nextSays('Vedo');
     await enter('-140');
-    await tester.tap(
-      find.descendant(
-        of: row('ana'),
-        matching: find.byIcon(Icons.close_rounded),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tap('REMOVE');
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      '-140',
-    );
-    await tap('ADD POINT');
-    expect(button('COMPLETE'), findsOneWidget);
+    await tap('players');
+    await tap('remove-ana');
+    await confirm('Remove');
+    expect(cell(1, 'ana'), findsNothing);
+    expect(shown(), '-140');
+    await next();
+    nextSays('Save round');
     await enter('-40');
-    await tap('COMPLETE');
+    await next();
     await flush();
     expect((await games.loadGameState())!.rounds.last, {
       'ben': -140,
       'vedo': -40,
     });
+    // Two players remain: nobody can be removed.
+    await tap('players');
+    expect(
+      find.text(
+        'A game needs at least 2 players, so nobody can be removed now.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Remove'), findsNothing);
+    await tapOn(find.text('Done'));
     await close();
 
     // Removing the current player advances to the next remaining entry.
@@ -349,22 +447,14 @@ void main() {
         ],
       ),
     );
-    await tap('ADD ROUND');
-    await tap('ADD POINT');
+    await tap('write-round');
+    await next();
     await enter('-140');
-    await tester.tap(
-      find.descendant(
-        of: row('vedo'),
-        matching: find.byIcon(Icons.close_rounded),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tap('REMOVE');
-    expect(button('COMPLETE'), findsOneWidget);
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      '0',
-    );
+    await tap('players');
+    await tap('remove-vedo');
+    await confirm('Remove');
+    nextSays('Save round');
+    expect(shown(), '');
     await close();
 
     for (final scores in [
@@ -387,26 +477,18 @@ void main() {
         ),
       );
       for (final p in players) {
-        rank(p.id, switch (scoreRank(scores, totals[p.id]!)) {
-          1 => '1ST',
-          2 => '2ND',
-          _ => '3RD',
-        });
+        rank(p.id, scoreRank(scores, totals[p.id]!));
       }
-      await tap('FINISH');
-      await tester.tap(find.widgetWithText(TextButton, 'CANCEL'));
-      await tester.pumpAndSettle();
+      await tap('finish');
+      await tapOn(find.widgetWithText(TextButton, 'Keep playing'));
       expect(
         (await service.loadPlayers()).map((p) => p.wins),
         players.map((p) => p.wins),
       );
-      await tap('FINISH');
-      final confirm = find.descendant(
-        of: find.byType(AlertDialog),
-        matching: button('FINISH'),
-      );
-      await tester.tap(confirm);
-      await tester.tap(confirm, warnIfMissed: false);
+      await tap('finish');
+      final finish = find.widgetWithText(ElevatedButton, 'Finish game');
+      await tester.tap(finish);
+      await tester.tap(finish, warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(find.byType(PhaseThreeWinScreen), findsOneWidget);
       expect(find.byType(PhaseTwoTrackingScreen), findsNothing);

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:rummy_tracker/game_flow/score_format.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/offline_db/player_service.dart';
 
@@ -182,13 +183,19 @@ class _ScoreChartState extends State<ScoreChart> {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    Text(
-                      '${_series[i][index]}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        fontFamily: 'monospace',
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          formatScore(_series[i][index]),
+                          maxLines: 1,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -257,7 +264,8 @@ class _ChartPainter extends CustomPainter {
       if (value != 0 && (dy - y(0)).abs() < 12) continue;
       _label(
         canvas,
-        value.toInt().toString(),
+        // The axis has room for about five characters.
+        value.abs() < 10000 ? '${value.toInt()}' : compactScore(value.toInt()),
         Offset(plot.left - 6, dy),
         alignRight: true,
       );

@@ -5,6 +5,8 @@ import 'package:rummy_tracker/background.dart';
 import 'package:rummy_tracker/game_flow/phase_two_tracking.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/offline_db/player_service.dart';
+import 'package:rummy_tracker/offline_db/translations_bs.dart';
+import 'package:rummy_tracker/offline_db/translations_en.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -13,7 +15,7 @@ void main() {
     (const Size(360, 800), 'bs'),
     (const Size(640, 360), 'en'),
   ]) {
-    testWidgets('Empty scorecard fits $size in $language', (tester) async {
+    testWidgets('Empty score sheet fits $size in $language', (tester) async {
       SharedPreferences.setMockInitialValues({'app_language': language});
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = size;
@@ -38,30 +40,33 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final empty = find.byKey(const ValueKey('empty-rounds'));
-      expect(empty, findsOneWidget);
+      // The first line of the empty sheet says how to start.
+      final writeLine = find.byKey(const ValueKey('write-line'));
+      expect(writeLine.hitTestable(), findsOneWidget);
       expect(
-        find.text(language == 'bs' ? 'Spremni za bodove' : 'Ready to score'),
+        find.text(
+          (language == 'bs' ? bsTranslations : enTranslations)['sheet_tap']!
+              .replaceAll('{n}', '1'),
+        ),
         findsOneWidget,
       );
-      expect(find.byIcon(Icons.edit_note_rounded), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('write-round')).hitTestable(),
+        findsOneWidget,
+      );
+      // There is nothing to finish and nobody leads yet.
+      expect(find.byKey(const ValueKey('finish')), findsNothing);
+      expect(find.byKey(const ValueKey('rank-mia')), findsNothing);
       expect(tester.takeException(), isNull);
 
-      final addRound = find.widgetWithText(
-        ElevatedButton,
-        language == 'bs' ? 'DODAJ RUNDU' : 'ADD ROUND',
-      );
+      await tester.tap(writeLine);
+      await tester.pumpAndSettle();
+      expect(writeLine, findsNothing);
       expect(
-        tester.getRect(empty).bottom,
-        lessThanOrEqualTo(tester.getRect(addRound).top),
+        find.byKey(const ValueKey('cell-0-mia')).hitTestable(),
+        findsOneWidget,
       );
-      // Exercise entry on the wide layout; compact cases check the empty state.
-      if (size.width >= 400) {
-        await tester.tap(addRound);
-        await tester.pumpAndSettle();
-        expect(empty, findsNothing);
-        expect(tester.takeException(), isNull);
-      }
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 500));
       expect(tester.takeException(), isNull);

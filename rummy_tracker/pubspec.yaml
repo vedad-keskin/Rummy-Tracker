@@ -67,6 +67,18 @@ flutter:
     - assets/images/
     - assets/branding/
     - assets/audio/
+    - assets/fonts/OFL.txt
+
+  # Score sheet lettering (SIL Open Font License).
+  fonts:
+    - family: ZillaSlab
+      fonts:
+        - asset: assets/fonts/ZillaSlab-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/ZillaSlab-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/ZillaSlab-Bold.ttf
+          weight: 700
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

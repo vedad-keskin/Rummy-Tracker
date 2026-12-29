@@ -42,7 +42,8 @@ void main() {
                 Player(id: 'leo', name: 'Leo'),
               ],
             ),
-            'points_tracker',
+            // The tracker is titled by the round being played.
+            'sheet_round',
           ),
         ]) {
           SharedPreferences.setMockInitialValues({'app_language': language});
@@ -64,7 +65,10 @@ void main() {
           await tester.pumpAndSettle();
 
           final context = tester.element(find.byType(screen.runtimeType));
-          final title = context.read<LanguageService>().translate(titleKey);
+          final translated = context.read<LanguageService>().translate(
+            titleKey,
+          );
+          final title = translated.replaceAll('{n}', '1');
           final titleFinder = find.text(title);
           final paragraph = tester.renderObject<RenderParagraph>(titleFinder);
           final boxes = paragraph.getBoxesForSelection(

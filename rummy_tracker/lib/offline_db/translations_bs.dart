@@ -57,40 +57,56 @@ const Map<String, String> bsTranslations = {
   'reset': 'RESET',
 
   // Tracking Screen
-  'points_tracker': 'PRAĆENJE BODOVA',
+  'sheet_round': 'Runda {n}',
+  'sheet_round_word': 'runda',
+  'sheet_write': 'Upiši rundu {n}',
+  'sheet_tap': 'Dodirni i upiši rundu {n}',
+  'sheet_finish': 'Završi',
+  'sheet_next': 'Dalje',
+  'sheet_save': 'Spasi',
+  'sheet_save_round': 'Spasi rundu',
+  'sheet_back': 'Nazad',
+  'sheet_cancel': 'Otkaži',
+  'sheet_win': 'Pobjeda',
+  'sheet_hand': 'Hand',
+  'sheet_rummy': 'Remi',
+  'sheet_sign': 'Plus ili minus',
+  'sheet_delete': 'Obriši',
+  'sheet_total': 'Ukupno {before} → {after}',
+  'sheet_was': 'Bilo je {score}',
+  'sheet_players': 'Igrači',
+  'sheet_players_hint': 'Novi igrači dobijaju 0 bodova za ranije runde.',
+  'sheet_players_min':
+      'Za igru su potrebna najmanje 2 igrača, pa sada niko ne može biti uklonjen.',
+  'sheet_remove': 'Ukloni',
+  'sheet_remove_title': 'Ukloniti igrača {name}?',
+  'sheet_remove_message':
+      'Kolona i svi bodovi tog igrača bit će obrisani iz ove igre.',
+  'sheet_add_player': 'Dodaj igrača',
+  'sheet_new_name': 'Ime novog igrača',
+  'sheet_add': 'Dodaj',
+  'sheet_done': 'Gotovo',
+  'sheet_discard_title': 'Odbaciti rundu {n}?',
+  'sheet_discard_message': 'Bodovi upisani za ovu rundu bit će izgubljeni.',
+  'sheet_discard': 'Odbaci rundu',
+  'sheet_keep_writing': 'Nastavi upis',
+  'sheet_exit_title': 'Napustiti igru?',
+  'sheet_exit_message': 'Sve runde ove igre bit će izgubljene.',
+  'sheet_exit': 'Napusti igru',
+  'sheet_keep_playing': 'Nastavi igrati',
+  'sheet_finish_title': 'Završiti igru?',
+  'sheet_finish_one':
+      '{names} pobjeđuje sa {score} bodova i dobija jednu pobjedu na rang listi.',
+  'sheet_finish_shared':
+      '{names} dijele pobjedu sa {score} bodova. Svako dobija jednu pobjedu na rang listi.',
+  'sheet_and': 'i',
+  'sheet_finish_game': 'Završi igru',
+  'sheet_retry': 'Pokušaj ponovo',
   'invalid_score': 'Unesite cijeli broj od -2147483648 do 2147483647.',
   'score_total_overflow':
       'Ovi bodovi prelaze podržani zbir. Unesite manju vrijednost.',
-  'no_rounds': 'Spremni za bodove',
-  'no_rounds_hint': 'Dodajte rundu ispod i unesite prve bodove.',
-  'add_round': 'DODAJ RUNDU',
-  'finish': 'ZAVRŠI',
-  'add_point': 'DODAJ BOD',
-  'complete': 'ZAVRŠI',
-  'exit_game': 'IZAĐI IZ IGRE?',
-  'exit_game_warning':
-      'Imate runde u toku. Da li ste sigurni da želite izaći? Sav napredak će biti izgubljen.',
-  'exit': 'IZAĐI',
-  'finish_game': 'ZAVRŠI IGRU?',
-  'finish_game_confirm':
-      'Završiti igru? Svaki igrač s najnižim ukupnim rezultatom dobija jednu pobjedu na rang listi.',
   'finish_save_failed':
       'Rezultat nije sačuvan. Pokušajte ponovo da završite igru.',
-  'retry': 'POKUŠAJ PONOVO',
-  'remove_player': 'UKLONI IGRAČA?',
-  'remove_player_confirm': 'iz igre? Ova radnja se ne može poništiti.',
-  'remove': 'UKLONI',
-  'minimum_players_required': 'Potrebna su minimalno 2 igrača',
-  'player_removed': 'uklonjen/a',
-  'add_player': 'DODAJ IGRAČA',
-  'add_new_player': 'DODAJ NOVOG IGRAČA',
-  'select_existing_player': 'ODABERI POSTOJEĆEG',
-  'no_available_players': 'Svi igrači su već u sesiji',
-  'player_added': 'dodan/a u sesiju',
-  'edit_score': 'UREDI BOD',
-  'score_updated': 'Bod ažuriran',
-  'or_divider': 'ILI',
-  'create_new': 'KREIRAJ NOVOG',
 
   // Win Screen
   'winner': 'POBJEDNIK',
@@ -103,9 +119,6 @@ const Map<String, String> bsTranslations = {
   // Team Credits
   'project_lead': 'VODITELJ PROJEKTA',
   'close': 'ZATVORI',
-
-  // Common
-  'rummy': 'REMI',
 
   // How to Play
   'how_to_play': 'UPUTE',
@@ -121,15 +134,15 @@ const Map<String, String> bsTranslations = {
       '- Obična Pobjeda: -40 bodova\n'
       '- Hand: -140 bodova\n'
       '- Remi: -500 bodova\n\n'
-      'Također možete dodati prilagođene pozitivne ili negativne bodove koristeći polje za unos.\n\n'
+      'Također možete upisati bilo koje druge pozitivne ili negativne bodove na tastaturi.\n\n'
       '4. Dodavanje Rundi\n\n'
-      'Dodirnite "DODAJ RUNDU" da počnete unositi bodove za novu rundu. Odaberite svakog igrača i unesite njihove bodove koristeći predefinisane dugmad ili prilagođeno polje za unos. Dodirnite "DODAJ BOD" da pređete na sljedećeg igrača, ili "ZAVRŠI" kada završite sa svim igračima.\n\n'
+      'Dodirnite "Upiši rundu" ili prazan red ispod posljednje runde. Igrači se boduju slijeva nadesno: za pobjednika dodirnite Pobjeda, Hand ili Remi, a za ostale upišite bodove (+/− mijenja predznak). "Dalje" prelazi na sljedećeg igrača, a "Spasi rundu" završava rundu. Dodirnite bilo koje polje u rundi da pređete na njega.\n\n'
       '5. Praćenje Napretka\n\n'
-      'Igrači se sortiraju uživo prema ukupnim bodovima (najniži prvi), uključujući bodove koji se unose. Jednaki rezultati dijele mjesto (1., 1., 3.). Redoslijed unosa ostaje isti tokom runde. Trenutna runda je istaknuta u teal boji. Završene runde se prikazuju kao kolone na desnoj strani.\n\n'
+      'Svaki igrač ima kolonu s mjestom i ukupnim bodovima na vrhu, a svaka runda je jedan red. Žuta kolona je u vodstvu (najmanje bodova); jednaki rezultati dijele mjesto (1., 1., 3.). Dodirnite bilo koje ranije bodove da ih ispravite.\n\n'
       '6. Završavanje Igre\n\n'
-      'Kada ste spremni, dodirnite "ZAVRŠI". Svi igrači s najnižim ukupnim rezultatom dijele pobjedu i svaki dobija jednu punu pobjedu u sekciji Rang Lista.\n\n'
-      '7. Uklanjanje Igrača\n\n'
-      'Možete ukloniti igrače tokom igre dodirivanjem X dugmeta pored njihovog imena. Najmanje 2 igrača moraju ostati u igri.\n\n'
+      'Kada ste spremni, dodirnite "Završi". Svi igrači s najnižim ukupnim rezultatom dijele pobjedu i svaki dobija jednu punu pobjedu u sekciji Rang Lista.\n\n'
+      '7. Dodavanje i Uklanjanje Igrača\n\n'
+      'Dodirnite dugme za igrače u gornjem desnom uglu da dodate ili uklonite igrača tokom igre. Najmanje 2 igrača moraju ostati u igri.\n\n'
       '8. Stanje Igre\n\n'
       'Vaš napredak u igri se automatski čuva. Ako izađete i vratite se, možete nastaviti odakle ste stali ponovnim dodirivanjem "IGRAJ".',
 };

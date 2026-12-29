@@ -1,14 +1,19 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:rummy_tracker/background.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:rummy_tracker/offline_db/player_service.dart';
-import 'package:rummy_tracker/offline_db/language_service.dart';
+import 'package:rummy_tracker/background.dart';
 import 'package:rummy_tracker/game_flow/phase_three_win.dart';
+import 'package:rummy_tracker/game_flow/score_format.dart';
 import 'package:rummy_tracker/game_flow/score_rank.dart';
 import 'package:rummy_tracker/game_flow/score_validation.dart';
+import 'package:rummy_tracker/game_flow/tracking/score_pad.dart';
+import 'package:rummy_tracker/game_flow/tracking/score_sheet.dart';
+import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
+import 'package:rummy_tracker/game_flow/tracking/tracking_dialogs.dart';
 import 'package:rummy_tracker/offline_db/game_state_service.dart';
+import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/offline_db/local_writes.dart';
+import 'package:rummy_tracker/offline_db/player_service.dart';
 
 class PhaseTwoTrackingScreen extends StatefulWidget {
   final List<Player> selectedPlayers;
@@ -24,35 +29,40 @@ class PhaseTwoTrackingScreen extends StatefulWidget {
   State<PhaseTwoTrackingScreen> createState() => _PhaseTwoTrackingScreenState();
 }
 
-class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
-    with TickerProviderStateMixin {
+class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
   final List<Map<String, int>> _rounds = [];
-  final ScrollController _verticalController = ScrollController();
-  final ScrollController _horizontalController = ScrollController();
-  final ScrollController _roundsVerticalController = ScrollController();
-  final Map<String, TextEditingController> _scoreControllers = {};
+
+  /// Text entered for each player in the current round, as saved. Empty until
+  /// the player has been scored, which counts as 0.
+  final Map<String, String> _scores = {};
+  final List<String> _roundEntryPlayerIds = [];
+  final GameStateService _gameStateService = GameStateService();
+  final PlayerService _playerService = PlayerService();
+  final FocusNode _entryFocus = FocusNode(debugLabel: 'score entry');
+  late List<Player> _activePlayers; // Players still in the game, session order
+  Map<String, int>? _currentRound;
   int _currentPlayerIndex = 0;
   bool _isInputExpanded = false;
-  int? _highlightedPreset;
-  Map<String, int>? _currentRound;
-  final GameStateService _gameStateService = GameStateService();
-  bool _isSyncingScroll = false;
-  final List<String> _roundEntryPlayerIds = [];
   bool _isFinishing = false;
-  late List<Player> _activePlayers; // Mutable list of players still in the game
-  Timer? _longPressTimer;
-  final PlayerService _playerService = PlayerService();
+
+  /// The next digit starts a new number rather than extending the shown one.
+  bool _fresh = true;
+
+  /// Show the score error even for an unfinished entry, after a blocked advance.
+  bool _showError = false;
+
+  /// The past score being corrected, with the text typed so far. Not saved
+  /// until confirmed.
+  ({int round, String id, String text})? _fix;
+
+  String get _currentId => _activePlayers[_currentPlayerIndex].id;
 
   @override
   void initState() {
     super.initState();
-
-    // Initialize mutable players list
     _activePlayers = List.from(widget.selectedPlayers);
-
-    // Load saved state if available
-    if (widget.savedState != null) {
-      final savedState = widget.savedState!;
+    final savedState = widget.savedState;
+    if (savedState != null) {
       // Saved indices refer to session order, which can differ from roster order.
       final playersById = {
         for (final player in _activePlayers) player.id: player,
@@ -83,160 +93,82 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
           ..._activePlayers.map((p) => p.id),
         });
       }
-
-      // Initialize controllers with saved scores or defaults
-      for (var player in _activePlayers) {
-        final savedScore = savedState.scoreControllers[player.id] ?? '0';
-        final controller = TextEditingController(text: savedScore);
-        _scoreControllers[player.id] = controller;
-        controller.addListener(() {
-          _updateCurrentRound();
-        });
+      for (final player in _activePlayers) {
+        _scores[player.id] = savedState.scoreControllers[player.id] ?? '';
       }
+      if (_isInputExpanded) _currentRound = _computeCurrentRound();
     } else {
-      // Initialize fresh controllers
-      for (var player in _activePlayers) {
-        final controller = TextEditingController(text: '0');
-        _scoreControllers[player.id] = controller;
-        controller.addListener(() {
-          _updateCurrentRound();
-        });
+      for (final player in _activePlayers) {
+        _scores[player.id] = '';
       }
     }
-
-    // Set up scroll synchronization
-    _verticalController.addListener(_syncPlayersToRounds);
-    _roundsVerticalController.addListener(_syncRoundsToPlayers);
-
-    // Save initial state
-    if (_isInputExpanded) _updateCurrentRound();
     _saveGameState();
   }
 
-  void _syncPlayersToRounds() {
-    if (!_isSyncingScroll && _roundsVerticalController.hasClients) {
-      _isSyncingScroll = true;
-      _roundsVerticalController.jumpTo(_verticalController.offset);
-      _isSyncingScroll = false;
-    }
+  @override
+  void dispose() {
+    _entryFocus.dispose();
+    super.dispose();
   }
 
-  void _syncRoundsToPlayers() {
-    if (!_isSyncingScroll && _verticalController.hasClients) {
-      _isSyncingScroll = true;
-      _verticalController.jumpTo(_roundsVerticalController.offset);
-      _isSyncingScroll = false;
-    }
-  }
-
-  void _updateCurrentRound() {
-    if (!_isInputExpanded) return;
-
-    final Map<String, int> roundScores = {};
-    bool hasAnyScore = false;
-    final bool wasNull = _currentRound == null;
-
-    for (var player in _activePlayers) {
-      final text = _scoreControllers[player.id]!.text;
-      if (_scoreError(player.id, text) != null) continue;
-      final value = parseScore(text)!;
-      roundScores[player.id] = value;
-      if (value != 0) {
-        hasAnyScore = true;
-      }
-    }
-
-    // Only create/update current round if at least one score is entered
-    if (hasAnyScore) {
-      setState(() {
-        _currentRound = roundScores;
-      });
-
-      // Scroll to right when first score is entered (round column appears)
-      if (wasNull) {
-        Future.delayed(const Duration(milliseconds: 100), () {
-          if (_horizontalController.hasClients) {
-            _horizontalController.animateTo(
-              _horizontalController.position.maxScrollExtent,
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOut,
-            );
-          }
-        });
-      }
-    } else {
-      setState(() {
-        _currentRound = null;
-      });
-    }
-
-    // Save state whenever round is updated
-    _saveGameState();
-  }
+  // ---------------------------------------------------------------------------
+  // Game state
 
   void _saveGameState() {
-    final scoreControllersMap = <String, String>{};
-    for (var entry in _scoreControllers.entries) {
-      scoreControllersMap[entry.key] = entry.value.text;
-    }
-
-    final gameState = GameState(
-      selectedPlayerIds: _activePlayers.map((p) => p.id).toList(),
-      rounds: _rounds,
-      currentRound: _currentRound,
-      currentPlayerIndex: _currentPlayerIndex,
-      isInputExpanded: _isInputExpanded,
-      scoreControllers: scoreControllersMap,
-      roundEntryPlayerIds: _roundEntryPlayerIds,
+    _gameStateService.saveGameState(
+      GameState(
+        selectedPlayerIds: _activePlayers.map((p) => p.id).toList(),
+        rounds: _rounds,
+        currentRound: _currentRound,
+        currentPlayerIndex: _currentPlayerIndex,
+        isInputExpanded: _isInputExpanded,
+        scoreControllers: Map.of(_scores),
+        roundEntryPlayerIds: _roundEntryPlayerIds,
+      ),
     );
-
-    _gameStateService.saveGameState(gameState);
   }
 
-  bool _isOnLastPlayer() {
-    return _roundEntryPlayerIds.isNotEmpty &&
-        _activePlayers[_currentPlayerIndex].id == _roundEntryPlayerIds.last;
+  /// Text of a player's entry this round; an untouched one counts as 0.
+  String _entryText(String id) {
+    final text = _scores[id] ?? '';
+    return text.isEmpty ? '0' : text;
+  }
+
+  /// The round being entered, or null until someone has a non-zero score.
+  Map<String, int>? _computeCurrentRound() {
+    final round = <String, int>{};
+    var hasAnyScore = false;
+    for (final player in _activePlayers) {
+      final text = _entryText(player.id);
+      if (_scoreError(player.id, text) != null) continue;
+      final value = parseScore(text)!;
+      round[player.id] = value;
+      if (value != 0) hasAnyScore = true;
+    }
+    return hasAnyScore ? round : null;
   }
 
   String? _scoreError(String id, String text, {int? replacingRound}) =>
       scoreError(text, [
         for (var i = 0; i < _rounds.length; i++)
           if (i != replacingRound) _rounds[i][id] ?? 0,
-        if (replacingRound != null && _currentRound != null)
-          _currentRound![id] ?? 0,
+        if (replacingRound != null) _currentRound?[id] ?? 0,
       ]);
 
-  bool _validateRound() {
-    for (var i = 0; i < _activePlayers.length; i++) {
-      final id = _activePlayers[i].id;
-      if (_scoreError(id, _scoreControllers[id]!.text) != null) {
-        setState(() => _currentPlayerIndex = i);
-        _saveGameState();
-        return false;
-      }
-    }
-    return true;
-  }
-
   Map<String, int> _getTotals({bool includeCurrentRound = true}) {
-    final Map<String, int> totals = {};
-    for (var player in _activePlayers) {
-      totals[player.id] = 0;
-    }
-    // Add completed rounds
-    for (var round in _rounds) {
+    final totals = {for (final player in _activePlayers) player.id: 0};
+    final fix = _fix;
+    for (final round in [
+      for (var i = 0; i < _rounds.length; i++)
+        if (fix != null && fix.round == i && _fixError == null)
+          {..._rounds[i], fix.id: parseScore(fix.text)!}
+        else
+          _rounds[i],
+      if (includeCurrentRound && _currentRound != null) _currentRound!,
+    ]) {
       round.forEach((playerId, score) {
-        // Only include scores for active players
         if (totals.containsKey(playerId)) {
-          totals[playerId] = (totals[playerId] ?? 0) + score;
-        }
-      });
-    }
-    // Add current round being built (if exists)
-    if (includeCurrentRound && _currentRound != null) {
-      _currentRound!.forEach((playerId, score) {
-        if (totals.containsKey(playerId)) {
-          totals[playerId] = (totals[playerId] ?? 0) + score;
+          totals[playerId] = totals[playerId]! + score;
         }
       });
     }
@@ -244,260 +176,243 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
   }
 
   List<int> _playerIndicesByScore(Map<String, int> totals) {
-    final newOrder = List.generate(_activePlayers.length, (i) => i);
-    newOrder.sort((a, b) {
-      final scoreA = totals[_activePlayers[a].id] ?? 0;
-      final scoreB = totals[_activePlayers[b].id] ?? 0;
-      final comparison = scoreA.compareTo(scoreB);
+    final order = List.generate(_activePlayers.length, (i) => i);
+    order.sort((a, b) {
+      final comparison = (totals[_activePlayers[a].id] ?? 0).compareTo(
+        totals[_activePlayers[b].id] ?? 0,
+      );
       return comparison != 0 ? comparison : a.compareTo(b);
     });
-    return newOrder;
+    return order;
   }
 
-  void _applyPreset(int value) {
-    final currentPlayer = _activePlayers[_currentPlayerIndex];
+  bool _isOnLastPlayer() =>
+      _roundEntryPlayerIds.isNotEmpty &&
+      _currentId == _roundEntryPlayerIds.last;
+
+  // ---------------------------------------------------------------------------
+  // Score entry
+
+  /// Text the keypad is editing: a past score being fixed, or this round's.
+  String get _padText => _fix?.text ?? _entryText(_currentId);
+
+  String? get _fixError {
+    final fix = _fix!;
+    return _scoreError(fix.id, fix.text, replacingRound: fix.round);
+  }
+
+  void _setScore(String text, {bool fresh = false}) {
+    final fix = _fix;
     setState(() {
-      _scoreControllers[currentPlayer.id]!.text = value.toString();
-      _highlightedPreset = value;
-    });
-    // Clear highlight after a short delay
-    Future.delayed(const Duration(milliseconds: 200), () {
-      if (mounted) {
-        setState(() {
-          _highlightedPreset = null;
-        });
+      _fresh = fresh;
+      _showError = false;
+      if (fix != null) {
+        _fix = (round: fix.round, id: fix.id, text: text);
+      } else {
+        _scores[_currentId] = text;
+        _currentRound = _computeCurrentRound();
       }
     });
+    if (fix == null) _saveGameState();
   }
 
-  void _addPoint() {
-    if (!_validateRound()) return;
-    final entryPosition = _roundEntryPlayerIds.indexOf(
-      _activePlayers[_currentPlayerIndex].id,
-    );
+  void _onPadKey(String key) =>
+      _setScore(applyPadKey(_padText, key, fresh: _fresh));
 
-    if (entryPosition >= 0 && entryPosition < _roundEntryPlayerIds.length - 1) {
+  void _applyWin(int value) {
+    if (value == rummyScore) HapticFeedback.heavyImpact();
+    _setScore('$value', fresh: true);
+  }
+
+  void _onCell(int round, String id) {
+    if (round < _rounds.length) {
+      if (_fix?.round == round && _fix?.id == id) return;
       setState(() {
-        _currentPlayerIndex = _activePlayers.indexWhere(
-          (p) => p.id == _roundEntryPlayerIds[entryPosition + 1],
-        );
+        _fix = (round: round, id: id, text: '${_rounds[round][id] ?? 0}');
+        _fresh = true;
+        _showError = false;
       });
-      _saveGameState();
-
-      // Scroll to show the new current player at top
-      const double rowHeight = 72.0;
-      const double rowMargin = 8.0;
-      final displayPosition = _playerIndicesByScore(
-        _getTotals(),
-      ).indexOf(_currentPlayerIndex);
-      final double scrollTarget = displayPosition * (rowHeight + rowMargin);
-
-      Future.delayed(const Duration(milliseconds: 50), () {
-        if (_verticalController.hasClients) {
-          _verticalController.animateTo(
-            scrollTarget.clamp(0, _verticalController.position.maxScrollExtent),
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOut,
-          );
-        }
-        if (_roundsVerticalController.hasClients) {
-          _roundsVerticalController.animateTo(
-            scrollTarget.clamp(
-              0,
-              _roundsVerticalController.position.maxScrollExtent,
-            ),
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOut,
-          );
-        }
-      });
+      _entryFocus.requestFocus();
+    } else {
+      if (_fix != null) _closeFix();
+      _selectPlayer(id);
     }
+  }
+
+  void _closeFix() => setState(() {
+    _fix = null;
+    _fresh = true;
+    _showError = false;
+  });
+
+  void _saveFix() {
+    final fix = _fix!;
+    if (_fixError != null) {
+      setState(() => _showError = true);
+      return;
+    }
+    _rounds[fix.round][fix.id] = parseScore(fix.text)!;
+    _closeFix();
+    _saveGameState();
+  }
+
+  void _selectPlayer(String id) {
+    if (!_isInputExpanded) return;
+    final index = _activePlayers.indexWhere((p) => p.id == id);
+    if (index < 0 || index == _currentPlayerIndex) return;
+    setState(() {
+      _currentPlayerIndex = index;
+      _fresh = true;
+      _showError = false;
+    });
+    _saveGameState();
+  }
+
+  bool _validateRound() {
+    for (var i = 0; i < _activePlayers.length; i++) {
+      final id = _activePlayers[i].id;
+      if (_scoreError(id, _entryText(id)) != null) {
+        setState(() {
+          _currentPlayerIndex = i;
+          _showError = true;
+          _fresh = false;
+        });
+        _saveGameState();
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _next() {
+    if (_fix != null) {
+      _saveFix();
+      return;
+    }
+    if (!_validateRound()) return;
+    // Moving past an untouched player writes their 0 down.
+    _scores[_currentId] = _entryText(_currentId);
+    if (_isOnLastPlayer()) {
+      _finishRound();
+      return;
+    }
+    final position = _roundEntryPlayerIds.indexOf(_currentId);
+    if (position >= 0 && position < _roundEntryPlayerIds.length - 1) {
+      _selectPlayer(_roundEntryPlayerIds[position + 1]);
+    }
+  }
+
+  void _previous() {
+    final position = _roundEntryPlayerIds.indexOf(_currentId);
+    if (position > 0) _selectPlayer(_roundEntryPlayerIds[position - 1]);
   }
 
   void _finishRound() {
-    if (!_validateRound()) return;
-    final Map<String, int> roundScores = {};
-
-    for (var player in _activePlayers) {
-      final value = parseScore(_scoreControllers[player.id]!.text)!;
-      roundScores[player.id] = value;
-    }
-
+    final roundScores = {
+      for (final player in _activePlayers)
+        player.id: parseScore(_entryText(player.id))!,
+    };
+    HapticFeedback.mediumImpact();
     setState(() {
       _rounds.add(roundScores);
       _isInputExpanded = false;
       _currentRound = null;
       _roundEntryPlayerIds.clear();
-      // Reset all scores to 0
-      for (var player in _activePlayers) {
-        _scoreControllers[player.id]!.text = '0';
+      for (final player in _activePlayers) {
+        _scores[player.id] = '';
       }
     });
-
-    // Save state after round is finished
     _saveGameState();
-
-    // Scroll to top to see the reordering
-    Future.delayed(const Duration(milliseconds: 100), () {
-      if (_verticalController.hasClients) {
-        _verticalController.animateTo(
-          0,
-          duration: const Duration(milliseconds: 500),
-          curve: Curves.easeOut,
-        );
-      }
-      if (_roundsVerticalController.hasClients) {
-        _roundsVerticalController.animateTo(
-          0,
-          duration: const Duration(milliseconds: 500),
-          curve: Curves.easeOut,
-        );
-      }
-    });
   }
 
+  /// Starts a round. Players are scored left to right, as on the sheet.
   void _expandInput() {
-    final order = _playerIndicesByScore(_getTotals());
     setState(() {
-      _roundEntryPlayerIds.addAll(order.map((i) => _activePlayers[i].id));
+      _roundEntryPlayerIds
+        ..clear()
+        ..addAll(_activePlayers.map((p) => p.id));
       _isInputExpanded = true;
-      _currentPlayerIndex = order.first;
+      _currentPlayerIndex = 0;
+      _fresh = true;
+      _showError = false;
+    });
+    _entryFocus.requestFocus();
+    _saveGameState();
+  }
+
+  void _cancelRound() {
+    setState(() {
+      _isInputExpanded = false;
+      _currentRound = null;
+      _roundEntryPlayerIds.clear();
+      for (final player in _activePlayers) {
+        _scores[player.id] = '';
+      }
+      _currentPlayerIndex = 0;
     });
     _saveGameState();
-
-    // Scroll horizontally to the right to show the new round column
-    Future.delayed(const Duration(milliseconds: 100), () {
-      if (_horizontalController.hasClients) {
-        _horizontalController.animateTo(
-          _horizontalController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
-      }
-    });
   }
 
-  void _showRemovePlayerDialog(Player player, int playerIndex) {
-    final languageService = context.read<LanguageService>();
-
-    // Don't allow removal if only 2 players remain
-    if (_activePlayers.length <= 2) {
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.warning_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  languageService.translate('minimum_players_required'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontFamily: 'serif',
-                    fontWeight: FontWeight.w100,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: Colors.red.shade700,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-          margin: const EdgeInsets.all(16),
-          elevation: 10,
-          duration: const Duration(seconds: 2),
-        ),
-      );
-      return;
+  /// Digits, minus, backspace and Enter from a hardware keyboard.
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (!(_isInputExpanded || _fix != null) || event is KeyUpEvent) {
+      return KeyEventResult.ignored;
     }
-
-    showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1B263B),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
-        ),
-        title: Text(
-          languageService.translate('remove_player'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 2,
-            fontFamily: 'serif',
-          ),
-        ),
-        content: Text(
-          '${languageService.translate('remove')} ${player.name.toUpperCase()} ${languageService.translate('remove_player_confirm')}',
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.8),
-            fontSize: 14,
-            fontFamily: 'serif',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(
-              languageService.translate('cancel'),
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.7),
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1,
-              ),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red.shade600,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: Text(
-              languageService.translate('remove'),
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1,
-              ),
-            ),
-          ),
-        ],
-      ),
-    ).then((confirmed) {
-      if (confirmed == true) {
-        _removePlayer(player, playerIndex);
-      }
-    });
+    final key = event.logicalKey;
+    final character = event.character;
+    if (character != null && RegExp(r'^[0-9]$').hasMatch(character)) {
+      _onPadKey(character);
+    } else if (key == LogicalKeyboardKey.minus ||
+        key == LogicalKeyboardKey.numpadSubtract) {
+      _onPadKey('sign');
+    } else if (key == LogicalKeyboardKey.backspace) {
+      _onPadKey('back');
+    } else if (event is KeyDownEvent &&
+        (key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter)) {
+      _next();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
   }
 
-  void _removePlayer(Player player, int playerIndex) {
-    final languageService = context.read<LanguageService>();
-    final currentId = _activePlayers[_currentPlayerIndex].id;
+  // ---------------------------------------------------------------------------
+  // Players
+
+  void _showPlayers() => showPlayersSheet(
+    context,
+    players: _activePlayers,
+    onAdd: _addPlayer,
+    onRemove: _confirmRemovePlayer,
+  );
+
+  Future<void> _confirmRemovePlayer(Player player) async {
+    final language = context.read<LanguageService>();
+    final confirmed = await confirmTrackingAction(
+      context,
+      title: _fill('sheet_remove_title', {'name': player.name}),
+      message: language.translate('sheet_remove_message'),
+      confirmLabel: language.translate('sheet_remove'),
+      cancelLabel: language.translate('sheet_cancel'),
+    );
+    if (confirmed &&
+        mounted &&
+        _activePlayers.length > 2 &&
+        _activePlayers.contains(player)) {
+      _removePlayer(player);
+    }
+  }
+
+  void _removePlayer(Player player) {
+    final currentId = _currentId;
     final entryPosition = _roundEntryPlayerIds.indexOf(player.id);
 
     setState(() {
-      // Remove from active players list
-      _activePlayers.removeAt(playerIndex);
-
-      // Dispose and remove the score controller
-      _scoreControllers[player.id]?.dispose();
-      _scoreControllers.remove(player.id);
-
-      // Remove from current round if exists
+      if (_fix?.id == player.id) _fix = null;
+      _activePlayers.remove(player);
+      _scores.remove(player.id);
       _currentRound?.remove(player.id);
-
       _roundEntryPlayerIds.remove(player.id);
       final nextId = currentId != player.id
           ? currentId
@@ -508,904 +423,74 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
             )]
           : _activePlayers.first.id;
       _currentPlayerIndex = _activePlayers.indexWhere((p) => p.id == nextId);
+      if (currentId == player.id) _fresh = true;
     });
-
-    // Save updated game state
     _saveGameState();
-
-    // Show confirmation snackbar
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(
-              Icons.person_remove_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                '${player.name} ${languageService.translate('player_removed')}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontFamily: 'serif',
-                  fontWeight: FontWeight.w100,
-                ),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: Colors.red.shade700,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        margin: const EdgeInsets.all(16),
-        elevation: 10,
-        duration: const Duration(seconds: 2),
-      ),
-    );
   }
 
-  void _addPlayerToSession(Player player) {
+  Future<void> _addPlayer() async {
+    final player = await showAddPlayerSheet(
+      context,
+      playerService: _playerService,
+      activeIds: _activePlayers.map((p) => p.id).toSet(),
+    );
+    if (player == null || !mounted) return;
+    if (_activePlayers.any((p) => p.id == player.id)) return;
     setState(() {
       _activePlayers.add(player);
-
-      // Create score controller for new player
-      final controller = TextEditingController(text: '0');
-      _scoreControllers[player.id] = controller;
-      controller.addListener(() {
-        _updateCurrentRound();
-      });
-
-      // Backfill 0 scores for all existing rounds
-      for (var round in _rounds) {
+      _scores[player.id] = '';
+      // Backfill 0 scores for every earlier round.
+      for (final round in _rounds) {
         round[player.id] = 0;
       }
-
-      // Add to current round if one is in progress
-      if (_currentRound != null) {
-        _currentRound![player.id] = 0;
-      }
-
+      _currentRound?[player.id] = 0;
       if (_isInputExpanded) _roundEntryPlayerIds.add(player.id);
     });
-
-    // Save updated game state
-    _saveGameState();
-
-    // Show confirmation snackbar
-    final languageService = context.read<LanguageService>();
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.person_add_rounded, color: Colors.white, size: 20),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                '${player.name} ${languageService.translate('player_added')}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontFamily: 'serif',
-                  fontWeight: FontWeight.w100,
-                ),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: const Color(0xFF30E8BF).withValues(alpha: 0.8),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        margin: const EdgeInsets.all(16),
-        elevation: 10,
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
-  void _showAddPlayerDialog() async {
-    final languageService = context.read<LanguageService>();
-    final allPlayers = await _playerService.loadPlayers();
-    final activeIds = _activePlayers.map((p) => p.id).toSet();
-    final availablePlayers = allPlayers
-        .where((p) => !activeIds.contains(p.id))
-        .toList();
-    final newPlayerController = TextEditingController();
-
-    if (!mounted) return;
-
-    showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return Dialog(
-              backgroundColor: Colors.transparent,
-              child: Container(
-                constraints: const BoxConstraints(maxHeight: 500),
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1B263B),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.1),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.5),
-                      blurRadius: 20,
-                      spreadRadius: 5,
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Title
-                    Text(
-                      languageService.translate('add_player'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 2,
-                        fontFamily: 'serif',
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Existing Players Section
-                    if (availablePlayers.isNotEmpty) ...[
-                      Text(
-                        languageService.translate('select_existing_player'),
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.5),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1,
-                          fontFamily: 'serif',
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Flexible(
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: availablePlayers.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            final player = availablePlayers[index];
-                            return GestureDetector(
-                              onTap: () {
-                                Navigator.of(dialogContext).pop();
-                                _addPlayerToSession(player);
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.05),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.1),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 36,
-                                      height: 36,
-                                      decoration: BoxDecoration(
-                                        color: const Color(
-                                          0xFF30E8BF,
-                                        ).withValues(alpha: 0.15),
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: const Color(
-                                            0xFF30E8BF,
-                                          ).withValues(alpha: 0.3),
-                                        ),
-                                      ),
-                                      child: const Center(
-                                        child: Icon(
-                                          Icons.person_rounded,
-                                          color: Color(0xFF30E8BF),
-                                          size: 18,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        player.name,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                          fontFamily: 'serif',
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      '${player.wins} ${languageService.translate('wins')}',
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.4,
-                                        ),
-                                        fontSize: 12,
-                                        fontFamily: 'serif',
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Icon(
-                                      Icons.add_circle_outline_rounded,
-                                      color: const Color(
-                                        0xFF30E8BF,
-                                      ).withValues(alpha: 0.7),
-                                      size: 20,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // OR Divider
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Container(
-                              height: 1,
-                              color: Colors.white.withValues(alpha: 0.1),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: Text(
-                              languageService.translate('or_divider'),
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.3),
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 2,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: Container(
-                              height: 1,
-                              color: Colors.white.withValues(alpha: 0.1),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                    ] else ...[
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.03),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          languageService.translate('no_available_players'),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.3),
-                            fontSize: 13,
-                            fontFamily: 'serif',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-
-                    // New Player Section
-                    Text(
-                      languageService.translate('create_new'),
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.5),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1,
-                        fontFamily: 'serif',
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.05),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.1),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: newPlayerController,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontFamily: 'serif',
-                                fontSize: 16,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: languageService.translate(
-                                  'enter_name',
-                                ),
-                                hintStyle: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.3),
-                                  letterSpacing: 1,
-                                ),
-                                border: InputBorder.none,
-                              ),
-                              onSubmitted: (_) async {
-                                final name = newPlayerController.text.trim();
-                                if (name.isEmpty) return;
-
-                                // Check for duplicates across all players
-                                final currentAll = await _playerService
-                                    .loadPlayers();
-                                final isDuplicate = currentAll.any(
-                                  (p) =>
-                                      p.name.toLowerCase() ==
-                                      name.toLowerCase(),
-                                );
-
-                                if (isDuplicate) {
-                                  // Player exists globally - find and add them
-                                  final existing = currentAll.firstWhere(
-                                    (p) =>
-                                        p.name.toLowerCase() ==
-                                        name.toLowerCase(),
-                                  );
-                                  if (activeIds.contains(existing.id)) return;
-                                  Navigator.of(dialogContext).pop();
-                                  _addPlayerToSession(existing);
-                                } else {
-                                  // Create new player
-                                  final updated = await _playerService
-                                      .addPlayer(currentAll, name);
-                                  final newPlayer = updated.last;
-                                  Navigator.of(dialogContext).pop();
-                                  _addPlayerToSession(newPlayer);
-                                }
-                              },
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () async {
-                              final name = newPlayerController.text.trim();
-                              if (name.isEmpty) return;
-
-                              final currentAll = await _playerService
-                                  .loadPlayers();
-                              final isDuplicate = currentAll.any(
-                                (p) =>
-                                    p.name.toLowerCase() == name.toLowerCase(),
-                              );
-
-                              if (isDuplicate) {
-                                final existing = currentAll.firstWhere(
-                                  (p) =>
-                                      p.name.toLowerCase() ==
-                                      name.toLowerCase(),
-                                );
-                                if (activeIds.contains(existing.id)) return;
-                                Navigator.of(dialogContext).pop();
-                                _addPlayerToSession(existing);
-                              } else {
-                                final updated = await _playerService.addPlayer(
-                                  currentAll,
-                                  name,
-                                );
-                                final newPlayer = updated.last;
-                                Navigator.of(dialogContext).pop();
-                                _addPlayerToSession(newPlayer);
-                              }
-                            },
-                            icon: const Icon(
-                              Icons.add_rounded,
-                              color: Color(0xFF30E8BF),
-                            ),
-                            style: IconButton.styleFrom(
-                              backgroundColor: const Color(
-                                0xFF30E8BF,
-                              ).withValues(alpha: 0.15),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 20),
-                    // Cancel button
-                    TextButton(
-                      onPressed: () => Navigator.of(dialogContext).pop(),
-                      child: Text(
-                        languageService.translate('cancel'),
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.5),
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 2,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  void _showEditScoreDialog(int roundIndex, int playerIndex) {
-    final languageService = context.read<LanguageService>();
-    final player = _activePlayers[playerIndex];
-    final currentScore = _rounds[roundIndex][player.id] ?? 0;
-    final editController = TextEditingController(text: currentScore.toString());
-    int? highlightedEditPreset;
-
-    showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            Widget buildEditPresetButton(
-              int value, {
-              String? label,
-              bool isSpecial = false,
-            }) {
-              final displayLabel = label ?? (value >= 0 ? '+$value' : '$value');
-              final isHighlighted = highlightedEditPreset == value;
-              return GestureDetector(
-                onTap: () {
-                  setDialogState(() {
-                    editController.text = value.toString();
-                    highlightedEditPreset = value;
-                  });
-                  Future.delayed(const Duration(milliseconds: 200), () {
-                    if (dialogContext.mounted) {
-                      setDialogState(() {
-                        highlightedEditPreset = null;
-                      });
-                    }
-                  });
-                },
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  decoration: BoxDecoration(
-                    color: isHighlighted
-                        ? const Color(0xFF30E8BF).withValues(alpha: 0.3)
-                        : (isSpecial
-                              ? const Color(0xFF30E8BF).withValues(alpha: 0.15)
-                              : Colors.white.withValues(alpha: 0.05)),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isHighlighted
-                          ? const Color(0xFF30E8BF)
-                          : (isSpecial
-                                ? const Color(0xFF30E8BF).withValues(alpha: 0.3)
-                                : Colors.white.withValues(alpha: 0.1)),
-                      width: isHighlighted ? 2 : 1,
-                    ),
-                  ),
-                  child: Center(
-                    child: Text(
-                      displayLabel,
-                      style: TextStyle(
-                        color: isHighlighted || isSpecial
-                            ? const Color(0xFF30E8BF)
-                            : Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                        fontFamily: 'monospace',
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }
-
-            return Dialog(
-              backgroundColor: Colors.transparent,
-              child: Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1B263B),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.1),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.5),
-                      blurRadius: 20,
-                      spreadRadius: 5,
-                    ),
-                  ],
-                ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Header
-                      Text(
-                        languageService.translate('edit_score'),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 2,
-                          fontFamily: 'serif',
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '${player.name.toUpperCase()} — R${roundIndex + 1}',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Color(0xFF30E8BF),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1,
-                          fontFamily: 'serif',
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Preset Buttons Row 1
-                      Row(
-                        children: [
-                          Expanded(child: buildEditPresetButton(0)),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: buildEditPresetButton(-40, label: '-40'),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: buildEditPresetButton(-140, label: '-140'),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: buildEditPresetButton(
-                              -500,
-                              label: languageService.translate('rummy'),
-                              isSpecial: true,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      // Row 2
-                      Row(
-                        children: [
-                          Expanded(
-                            child: buildEditPresetButton(5, label: '+5'),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: buildEditPresetButton(10, label: '+10'),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: buildEditPresetButton(15, label: '+15'),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: buildEditPresetButton(20, label: '+20'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      // Row 3
-                      Row(
-                        children: [
-                          Expanded(
-                            child: buildEditPresetButton(30, label: '+30'),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: buildEditPresetButton(50, label: '+50'),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: buildEditPresetButton(100, label: '+100'),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: buildEditPresetButton(200, label: '+200'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Score Input Field
-                      Container(
-                        constraints: const BoxConstraints(minHeight: 56),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.05),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: const Color(
-                              0xFF30E8BF,
-                            ).withValues(alpha: 0.3),
-                            width: 2,
-                          ),
-                        ),
-                        child: Center(
-                          child: TextField(
-                            controller: editController,
-                            onChanged: (_) => setDialogState(() {}),
-                            keyboardType: const TextInputType.numberWithOptions(
-                              signed: true,
-                            ),
-                            textAlign: TextAlign.center,
-                            autofocus: true,
-                            style: const TextStyle(
-                              color: Color(0xFF30E8BF),
-                              fontSize: 24,
-                              fontWeight: FontWeight.w900,
-                              fontFamily: 'monospace',
-                            ),
-                            decoration: InputDecoration(
-                              errorText:
-                                  _scoreError(
-                                        player.id,
-                                        editController.text,
-                                        replacingRound: roundIndex,
-                                      ) ==
-                                      null
-                                  ? null
-                                  : languageService.translate(
-                                      _scoreError(
-                                        player.id,
-                                        editController.text,
-                                        replacingRound: roundIndex,
-                                      )!,
-                                    ),
-                              errorMaxLines: 3,
-                              border: InputBorder.none,
-                              contentPadding: EdgeInsets.zero,
-                              isDense: true,
-                            ),
-                            onTap: () {
-                              editController.selection = TextSelection(
-                                baseOffset: 0,
-                                extentOffset: editController.text.length,
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Action buttons
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextButton(
-                              onPressed: () =>
-                                  Navigator.of(dialogContext).pop(),
-                              child: Text(
-                                languageService.translate('cancel'),
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.5),
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 2,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: ElevatedButton(
-                              onPressed: () {
-                                if (_scoreError(
-                                      player.id,
-                                      editController.text,
-                                      replacingRound: roundIndex,
-                                    ) !=
-                                    null) {
-                                  setDialogState(() {});
-                                  return;
-                                }
-                                final newScore = parseScore(
-                                  editController.text,
-                                )!;
-                                Navigator.of(dialogContext).pop();
-
-                                setState(() {
-                                  _rounds[roundIndex][player.id] = newScore;
-                                });
-
-                                _saveGameState();
-
-                                final messenger = ScaffoldMessenger.of(
-                                  this.context,
-                                );
-                                messenger.hideCurrentSnackBar();
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    content: Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.check_circle_rounded,
-                                          color: Colors.white,
-                                          size: 20,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            languageService.translate(
-                                              'score_updated',
-                                            ),
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontFamily: 'serif',
-                                              fontWeight: FontWeight.w100,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    backgroundColor: const Color(
-                                      0xFF30E8BF,
-                                    ).withValues(alpha: 0.8),
-                                    behavior: SnackBarBehavior.floating,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    margin: const EdgeInsets.all(16),
-                                    elevation: 10,
-                                    duration: const Duration(seconds: 2),
-                                  ),
-                                );
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF30E8BF),
-                                foregroundColor: Colors.black,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                ),
-                              ),
-                              child: Text(
-                                languageService.translate('save'),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 2,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  void _cancelRound() {
-    setState(() {
-      _isInputExpanded = false;
-      _currentRound = null;
-      _roundEntryPlayerIds.clear();
-      // Reset all scores to 0
-      for (var player in _activePlayers) {
-        _scoreControllers[player.id]!.text = '0';
-      }
-      _currentPlayerIndex = _playerIndicesByScore(_getTotals()).first;
-    });
     _saveGameState();
   }
 
-  Future<bool> _onWillPop() async {
-    final languageService = context.read<LanguageService>();
+  // ---------------------------------------------------------------------------
+  // Leaving
 
-    // Check if there are any rounds or a round in progress
-    if (_rounds.isNotEmpty || _currentRound != null || _isInputExpanded) {
-      final shouldPop = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => AlertDialog(
-          backgroundColor: const Color(0xFF1B263B),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
-          ),
-          title: Text(
-            languageService.translate('exit_game'),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 2,
-              fontFamily: 'serif',
-            ),
-          ),
-          content: Text(
-            languageService.translate('exit_game_warning'),
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.8),
-              fontSize: 14,
-              fontFamily: 'serif',
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(
-                languageService.translate('cancel'),
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.7),
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1,
-                ),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                // Clear game state when user confirms exit
-                _gameStateService.clearGameState();
-                Navigator.of(context).pop(true);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF30E8BF),
-                foregroundColor: Colors.black,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: Text(
-                languageService.translate('exit'),
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-      return shouldPop ?? false;
+  /// Close button and system back: leaves whatever is open, innermost first.
+  Future<void> _back() async {
+    final language = context.read<LanguageService>();
+    if (_fix != null) {
+      _closeFix();
+      return;
     }
-    return true;
+    if (_isInputExpanded) {
+      final typed = _scores.values.any((text) => text.isNotEmpty);
+      final discard =
+          !typed ||
+          await confirmTrackingAction(
+            context,
+            title: _fill('sheet_discard_title', {'n': '${_rounds.length + 1}'}),
+            message: language.translate('sheet_discard_message'),
+            confirmLabel: language.translate('sheet_discard'),
+            cancelLabel: language.translate('sheet_keep_writing'),
+          );
+      if (discard && mounted && _isInputExpanded) _cancelRound();
+      return;
+    }
+    final leave =
+        _rounds.isEmpty ||
+        await confirmTrackingAction(
+          context,
+          title: language.translate('sheet_exit_title'),
+          message: language.translate('sheet_exit_message'),
+          confirmLabel: language.translate('sheet_exit'),
+          cancelLabel: language.translate('sheet_keep_playing'),
+        );
+    if (!leave || !mounted) return;
+    _gameStateService.clearGameState();
+    Navigator.of(context).pop();
   }
 
   Future<void> _declareWinner() async {
-    if (_isFinishing || _rounds.isEmpty || _isInputExpanded) return;
+    if (_isFinishing || _rounds.isEmpty || _isInputExpanded || _fix != null) {
+      return;
+    }
     _isFinishing = true;
     final languageService = context.read<LanguageService>();
     final totals = _getTotals();
@@ -1417,62 +502,43 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
       for (final entry in rankings)
         if (scoreRank(totals.values, entry.value) == 1) entry.key.id,
     };
+    final winners = [
+      for (final entry in rankings)
+        if (winnerIds.contains(entry.key.id)) entry.key.name,
+    ];
+    final result = _fill(
+      winners.length == 1 ? 'sheet_finish_one' : 'sheet_finish_shared',
+      {
+        'names': winners.length == 1
+            ? winners.single
+            : '${winners.take(winners.length - 1).join(', ')} '
+                  '${languageService.translate('sheet_and')} ${winners.last}',
+        'score': sheetScore(rankings.first.value),
+      },
+    );
     bool awardRequested = false;
     bool saving = false;
     bool saveFailed = false;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, updateDialog) => PopScope(
+    final confirmed = await showPaperSheet<bool>(
+      context,
+      dismissible: false,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, updateSheet) => PopScope(
           canPop: !awardRequested,
-          child: AlertDialog(
-            backgroundColor: const Color(0xFF1B263B),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
-            ),
-            title: Text(
-              languageService.translate('finish_game'),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 2,
-                fontFamily: 'serif',
-              ),
-            ),
-            content: Text(
-              languageService.translate(
-                saveFailed ? 'finish_save_failed' : 'finish_game_confirm',
-              ),
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.8),
-                fontSize: 14,
-                fontFamily: 'serif',
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: awardRequested
-                    ? null
-                    : () => Navigator.of(dialogContext).pop(false),
-                child: Text(
-                  languageService.translate('cancel'),
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.7),
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1,
-                  ),
-                ),
-              ),
+          child: PaperSheet(
+            key: const ValueKey('finish-sheet'),
+            title: languageService.translate('sheet_finish_title'),
+            message: saveFailed
+                ? languageService.translate('finish_save_failed')
+                : result,
+            children: [
               ElevatedButton(
                 onPressed: saving
                     ? null
                     : () async {
                         if (saving) return;
-                        updateDialog(() => saving = true);
+                        updateSheet(() => saving = true);
                         try {
                           if (!awardRequested) {
                             awardRequested = true;
@@ -1481,41 +547,41 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
                           // A retry reuses the failed award snapshot, never increments again.
                           await LocalWrites.flush();
                           await _gameStateService.clearGameState();
-                          if (dialogContext.mounted) {
-                            Navigator.of(dialogContext).pop(true);
+                          if (sheetContext.mounted) {
+                            Navigator.of(sheetContext).pop(true);
                           }
                         } catch (error) {
                           debugPrint('Could not finish game: $error');
-                          if (dialogContext.mounted) {
-                            updateDialog(() {
+                          if (sheetContext.mounted) {
+                            updateSheet(() {
                               saving = false;
                               saveFailed = true;
                             });
                           }
                         }
                       },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFFD700),
-                  foregroundColor: Colors.black,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
+                style: sheetButton(background: sheetRed),
                 child: saving
                     ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Colors.white,
+                        ),
                       )
                     : Text(
                         languageService.translate(
-                          saveFailed ? 'retry' : 'finish',
-                        ),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1,
+                          saveFailed ? 'sheet_retry' : 'sheet_finish_game',
                         ),
                       ),
+              ),
+              const SizedBox(height: 4),
+              PaperTextButton(
+                label: languageService.translate('sheet_keep_playing'),
+                onPressed: awardRequested
+                    ? null
+                    : () => Navigator.of(sheetContext).pop(false),
               ),
             ],
           ),
@@ -1536,373 +602,30 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
     }
   }
 
-  @override
-  void dispose() {
-    _longPressTimer?.cancel();
-    _verticalController.removeListener(_syncPlayersToRounds);
-    _roundsVerticalController.removeListener(_syncRoundsToPlayers);
-    _verticalController.dispose();
-    _horizontalController.dispose();
-    _roundsVerticalController.dispose();
-    for (var controller in _scoreControllers.values) {
-      controller.dispose();
-    }
-    super.dispose();
-  }
+  // ---------------------------------------------------------------------------
+  // Layout
 
-  Widget _buildHeaderCell(
-    String text, {
-    bool isLeft = false,
-    bool isRight = false,
-  }) {
-    return Container(
-      height: 60,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.horizontal(
-          left: isLeft ? const Radius.circular(20) : Radius.zero,
-          right: isRight ? const Radius.circular(20) : Radius.zero,
-        ),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-      ),
-      child: Center(
-        child: Text(
-          text,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.3),
-            fontSize: 11,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 1,
-            fontFamily: 'serif',
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPlayerRowCell(
-    Player player,
-    int total, {
-    double height = 72.0,
-    bool isHighlighted = false,
-    bool isWinner = false,
-    int? rank,
-    VoidCallback? onRemove,
-  }) {
-    final isNegative = total < 0;
-
-    // Rank colors: gold, silver, bronze for top 3
-    Color? getRankColor(int r) {
-      switch (r) {
-        case 1:
-          return const Color(0xFFFFD700); // Gold
-        case 2:
-          return const Color(0xFFC0C0C0); // Silver
-        case 3:
-          return const Color(0xFFCD7F32); // Bronze
-        default:
-          return Colors.white.withValues(alpha: 0.5);
-      }
-    }
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeOutCubic,
-      height: height,
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: isWinner
-            ? const Color(0xFFFFD700).withValues(alpha: 0.2)
-            : (isHighlighted
-                  ? const Color(0xFF30E8BF).withValues(alpha: 0.2)
-                  : Colors.white.withValues(alpha: 0.03)),
-        borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
-        border: Border.all(
-          color: isWinner
-              ? const Color(0xFFFFD700).withValues(alpha: 0.8)
-              : (isHighlighted
-                    ? const Color(0xFF30E8BF).withValues(alpha: 0.6)
-                    : Colors.white.withValues(alpha: 0.05)),
-          width: (isWinner || isHighlighted) ? 2 : 1,
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          // Top row: Name + Delete button
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  player.name.toUpperCase(),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: isWinner
-                        ? const Color(0xFFFFD700)
-                        : (isHighlighted ? Colors.white : Colors.white),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    fontFamily: 'serif',
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              if (onRemove != null) ...[
-                const SizedBox(width: 4),
-                GestureDetector(
-                  onTap: onRemove,
-                  behavior: HitTestBehavior.opaque,
-                  child: Container(
-                    width: 20,
-                    height: 20,
-                    decoration: BoxDecoration(
-                      color: Colors.red.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: 12,
-                      color: Colors.red.withValues(alpha: 0.7),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          // Bottom row: Rank + Points
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              // Rank badge
-              if (rank != null)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: getRankColor(rank)!.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: getRankColor(rank)!.withValues(alpha: 0.5),
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        rank == 1
-                            ? '1ST'
-                            : rank == 2
-                            ? '2ND'
-                            : rank == 3
-                            ? '3RD'
-                            : '${rank}TH',
-                        style: TextStyle(
-                          color: getRankColor(rank),
-                          fontSize: 9,
-                          fontWeight: FontWeight.w900,
-                          fontFamily: 'monospace',
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                const SizedBox(),
-              // Points
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: isWinner
-                      ? const Color(0xFFFFD700).withValues(alpha: 0.3)
-                      : (isNegative
-                            ? const Color(0xFF30E8BF).withValues(alpha: 0.2)
-                            : Colors.white.withValues(alpha: 0.1)),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '$total p',
-                  style: TextStyle(
-                    color: isWinner
-                        ? const Color(0xFFFFD700)
-                        : (isNegative ? const Color(0xFF30E8BF) : Colors.white),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPresetButton(
-    int value, {
-    String? label,
-    bool isSpecial = false,
-  }) {
-    final displayLabel = label ?? (value >= 0 ? '+$value' : '$value');
-    final isHighlighted = _highlightedPreset == value;
-    return GestureDetector(
-      key: ValueKey('preset-$value'),
-      onTap: () => _applyPreset(value),
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: isHighlighted
-              ? const Color(0xFF30E8BF).withValues(alpha: 0.3)
-              : (isSpecial
-                    ? const Color(0xFF30E8BF).withValues(alpha: 0.15)
-                    : Colors.white.withValues(alpha: 0.05)),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isHighlighted
-                ? const Color(0xFF30E8BF)
-                : (isSpecial
-                      ? const Color(0xFF30E8BF).withValues(alpha: 0.3)
-                      : Colors.white.withValues(alpha: 0.1)),
-            width: isHighlighted ? 2 : 1,
-          ),
-        ),
-        child: Center(
-          child: Text(
-            displayLabel,
-            style: TextStyle(
-              color: isHighlighted || isSpecial
-                  ? const Color(0xFF30E8BF)
-                  : Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 14,
-              fontFamily: 'monospace',
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyRounds(LanguageService language) {
-    if (_isInputExpanded) return const SizedBox.shrink();
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact =
-            constraints.maxHeight < 220 || constraints.maxWidth < 180;
-        final title = Text(
-          language.translate('no_rounds'),
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.9),
-            fontSize: compact ? 13 : 16,
-            fontWeight: FontWeight.w600,
-            fontFamily: 'serif',
-          ),
-        );
-        const icon = Icon(
-          Icons.edit_note_rounded,
-          color: Color(0xFF30E8BF),
-          size: 26,
-        );
-
-        return Align(
-          alignment: Alignment.topCenter,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(12, compact ? 0 : 8, 12, 16),
-            child: Container(
-              key: const ValueKey('empty-rounds'),
-              constraints: const BoxConstraints(maxWidth: 224),
-              padding: EdgeInsets.all(compact ? 8 : 16),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    const Color(0xFF30E8BF).withValues(alpha: 0.08),
-                    Colors.white.withValues(alpha: 0.03),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: const Color(0xFF30E8BF).withValues(alpha: 0.16),
-                ),
-              ),
-              child: compact
-                  ? Row(
-                      children: [
-                        icon,
-                        const SizedBox(width: 8),
-                        Expanded(child: title),
-                      ],
-                    )
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: const Color(
-                              0xFF30E8BF,
-                            ).withValues(alpha: 0.10),
-                          ),
-                          child: icon,
-                        ),
-                        const SizedBox(height: 12),
-                        title,
-                        const SizedBox(height: 8),
-                        Text(
-                          language.translate('no_rounds_hint'),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white60,
-                            fontSize: 12,
-                            height: 1.5,
-                          ),
-                        ),
-                      ],
-                    ),
-            ),
-          ),
-        );
-      },
-    );
+  /// Translation of [key] with each `{name}` slot filled in.
+  String _fill(String key, Map<String, String> values) {
+    var text = context.read<LanguageService>().translate(key);
+    values.forEach((slot, value) => text = text.replaceAll('{$slot}', value));
+    return text;
   }
 
   @override
   Widget build(BuildContext context) {
-    final languageService = context.watch<LanguageService>();
-    final totals = _getTotals();
-    final sortedPlayerIndices = _playerIndicesByScore(totals);
-
+    context.watch<LanguageService>();
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (bool didPop, dynamic result) async {
-        if (didPop) return;
-        final shouldPop = await _onWillPop();
-        if (shouldPop && context.mounted) {
-          // Clear game state when explicitly exiting via back gesture
-          _gameStateService.clearGameState();
-          Navigator.of(context).pop();
-        }
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
       },
       child: Scaffold(
-        extendBodyBehindAppBar: true,
+        backgroundColor: sheetInk,
+        // The sheets handle the keyboard; the score sheet behind stays put.
+        resizeToAvoidBottomInset: false,
         body: Stack(
           children: [
-            // Background
             Positioned.fill(
               child: Image.asset(
                 context.watch<BackgroundService>().assetPath,
@@ -1910,818 +633,299 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen>
                 gaplessPlayback: true,
               ),
             ),
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.black.withValues(alpha: 0.6),
-                      Colors.black.withValues(alpha: 0.9),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            SafeArea(
-              child: Column(
-                children: [
-                  // Header
-                  Padding(
-                    padding: const EdgeInsets.all(24.0),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          onPressed: () async {
-                            final shouldPop = await _onWillPop();
-                            if (shouldPop && context.mounted) {
-                              // Clear game state when explicitly exiting
-                              _gameStateService.clearGameState();
-                              Navigator.pop(context);
-                            }
-                          },
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            color: Colors.white,
-                          ),
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.white.withValues(
-                              alpha: 0.1,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                languageService.translate('points_tracker'),
-                                maxLines: 1,
-                                softWrap: false,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 2,
-                                  fontFamily: 'serif',
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: _showAddPlayerDialog,
-                          icon: const Icon(
-                            Icons.person_add_rounded,
-                            color: Colors.white,
-                          ),
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.white.withValues(
-                              alpha: 0.1,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Master Grid (Inverted: Players as Rows, Rounds as Columns)
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        const double nameWidth = 140.0;
-                        const double roundWidth = 70.0;
-                        const double headerHeight = 60.0;
-                        const double rowHeight = 72.0;
-                        final double sidePadding = 12.0;
-
-                        final int playerCount = _activePlayers.length;
-                        final int roundCount =
-                            _rounds.length + (_currentRound != null ? 1 : 0);
-                        final double scrollableWidth = roundCount * roundWidth;
-
-                        return Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: sidePadding,
-                          ),
-                          child: Row(
-                            children: [
-                              // 1. Fixed Left: Player Names with Totals
-                              SizedBox(
-                                width: nameWidth,
-                                child: Column(
-                                  children: [
-                                    _buildHeaderCell(
-                                      languageService.translate('players'),
-                                      isLeft: true,
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Expanded(
-                                      child: ListView.builder(
-                                        controller: _verticalController,
-                                        itemCount: playerCount,
-                                        padding: const EdgeInsets.only(
-                                          bottom: 400,
-                                        ),
-                                        itemBuilder: (context, i) {
-                                          // Always use sorted order (players stay sorted by points)
-                                          final playerIndex =
-                                              sortedPlayerIndices[i];
-                                          final player =
-                                              _activePlayers[playerIndex];
-                                          final total = totals[player.id] ?? 0;
-                                          final isHighlighted =
-                                              _isInputExpanded &&
-                                              playerIndex ==
-                                                  _currentPlayerIndex;
-                                          final position = scoreRank(
-                                            totals.values,
-                                            total,
-                                          );
-                                          final isWinner =
-                                              !_isInputExpanded &&
-                                              _rounds.isNotEmpty &&
-                                              position == 1;
-                                          // Show rank when rounds exist or current round has scores
-                                          final hasScores =
-                                              _rounds.isNotEmpty ||
-                                              _currentRound != null;
-                                          final rank = hasScores
-                                              ? position
-                                              : null;
-                                          return GestureDetector(
-                                            key: ValueKey(
-                                              'player-${player.id}',
-                                            ),
-                                            onTap: () {
-                                              if (_isInputExpanded) {
-                                                setState(() {
-                                                  _currentPlayerIndex =
-                                                      playerIndex;
-                                                });
-                                                _saveGameState();
-                                              }
-                                            },
-                                            child: AnimatedContainer(
-                                              duration: const Duration(
-                                                milliseconds: 400,
-                                              ),
-                                              curve: Curves.easeOutCubic,
-                                              child: _buildPlayerRowCell(
-                                                player,
-                                                total,
-                                                height: rowHeight,
-                                                isHighlighted: isHighlighted,
-                                                isWinner: isWinner,
-                                                rank: rank,
-                                                onRemove: () =>
-                                                    _showRemovePlayerDialog(
-                                                      player,
-                                                      playerIndex,
-                                                    ),
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              // 2. Scrollable Middle: Round Scores (horizontal scroll only)
-                              Expanded(
-                                child: SingleChildScrollView(
-                                  controller: _horizontalController,
-                                  scrollDirection: Axis.horizontal,
-                                  child: SizedBox(
-                                    width: scrollableWidth.clamp(
-                                      constraints.maxWidth -
-                                          nameWidth -
-                                          (sidePadding * 2),
-                                      2000,
-                                    ),
-                                    child: Column(
-                                      children: [
-                                        // Rounds Header Row
-                                        SizedBox(
-                                          height: headerHeight,
-                                          child: Row(
-                                            children: List.generate(
-                                              roundCount,
-                                              (index) {
-                                                final isCurrentRound =
-                                                    index == _rounds.length &&
-                                                    _currentRound != null;
-                                                return SizedBox(
-                                                  width: roundWidth,
-                                                  child: Center(
-                                                    child: Text(
-                                                      'R${index + 1}',
-                                                      style: TextStyle(
-                                                        color: isCurrentRound
-                                                            ? const Color(
-                                                                0xFF30E8BF,
-                                                              )
-                                                            : Colors.white
-                                                                  .withValues(
-                                                                    alpha: 0.3,
-                                                                  ),
-                                                        fontSize: 12,
-                                                        fontWeight:
-                                                            FontWeight.w900,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                );
-                                              },
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 16),
-                                        // Scores Body
-                                        Expanded(
-                                          child:
-                                              (_rounds.isEmpty &&
-                                                  _currentRound == null)
-                                              ? _buildEmptyRounds(
-                                                  languageService,
-                                                )
-                                              : ListView.builder(
-                                                  controller:
-                                                      _roundsVerticalController,
-                                                  itemCount: playerCount,
-                                                  padding:
-                                                      const EdgeInsets.only(
-                                                        bottom: 400,
-                                                      ),
-                                                  itemBuilder: (context, pIndex) {
-                                                    // Always use sorted order (players stay sorted by points)
-                                                    final playerIndex =
-                                                        sortedPlayerIndices[pIndex];
-                                                    return AnimatedContainer(
-                                                      key: ValueKey(
-                                                        'scores-${_activePlayers[playerIndex].id}',
-                                                      ),
-                                                      duration: const Duration(
-                                                        milliseconds: 400,
-                                                      ),
-                                                      curve:
-                                                          Curves.easeOutCubic,
-                                                      height: rowHeight,
-                                                      margin:
-                                                          const EdgeInsets.only(
-                                                            bottom: 8,
-                                                          ),
-                                                      decoration: BoxDecoration(
-                                                        color: Colors.white
-                                                            .withValues(
-                                                              alpha: 0.03,
-                                                            ),
-                                                        border: Border(
-                                                          top: BorderSide(
-                                                            color: Colors.white
-                                                                .withValues(
-                                                                  alpha: 0.05,
-                                                                ),
-                                                          ),
-                                                          bottom: BorderSide(
-                                                            color: Colors.white
-                                                                .withValues(
-                                                                  alpha: 0.05,
-                                                                ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      child: Row(
-                                                        children: List.generate(roundCount, (
-                                                          rIndex,
-                                                        ) {
-                                                          final player =
-                                                              _activePlayers[playerIndex];
-                                                          final score =
-                                                              rIndex <
-                                                                  _rounds.length
-                                                              ? (_rounds[rIndex][player
-                                                                        .id] ??
-                                                                    0)
-                                                              : (_currentRound?[player
-                                                                        .id] ??
-                                                                    0);
-                                                          final isCurrentRound =
-                                                              rIndex ==
-                                                                  _rounds
-                                                                      .length &&
-                                                              _currentRound !=
-                                                                  null;
-                                                          final isCompletedRound =
-                                                              rIndex <
-                                                              _rounds.length;
-                                                          return GestureDetector(
-                                                            onLongPressStart:
-                                                                isCompletedRound
-                                                                ? (_) {
-                                                                    _longPressTimer
-                                                                        ?.cancel();
-                                                                    _longPressTimer = Timer(
-                                                                      const Duration(
-                                                                        seconds:
-                                                                            1,
-                                                                      ),
-                                                                      () {
-                                                                        if (mounted) {
-                                                                          _showEditScoreDialog(
-                                                                            rIndex,
-                                                                            playerIndex,
-                                                                          );
-                                                                        }
-                                                                      },
-                                                                    );
-                                                                  }
-                                                                : null,
-                                                            onLongPressEnd:
-                                                                isCompletedRound
-                                                                ? (_) {
-                                                                    _longPressTimer
-                                                                        ?.cancel();
-                                                                  }
-                                                                : null,
-                                                            onLongPressCancel:
-                                                                isCompletedRound
-                                                                ? () {
-                                                                    _longPressTimer
-                                                                        ?.cancel();
-                                                                  }
-                                                                : null,
-                                                            child: SizedBox(
-                                                              width: roundWidth,
-                                                              child: Container(
-                                                                decoration:
-                                                                    isCurrentRound
-                                                                    ? BoxDecoration(
-                                                                        color:
-                                                                            const Color(
-                                                                              0xFF30E8BF,
-                                                                            ).withValues(
-                                                                              alpha: 0.1,
-                                                                            ),
-                                                                        border: Border.all(
-                                                                          color:
-                                                                              const Color(
-                                                                                0xFF30E8BF,
-                                                                              ).withValues(
-                                                                                alpha: 0.3,
-                                                                              ),
-                                                                          width:
-                                                                              1,
-                                                                        ),
-                                                                      )
-                                                                    : null,
-                                                                child: Center(
-                                                                  child: Text(
-                                                                    score == 0
-                                                                        ? '0'
-                                                                        : (score > 0
-                                                                              ? '+$score'
-                                                                              : '$score'),
-                                                                    style: TextStyle(
-                                                                      color:
-                                                                          score <
-                                                                              0
-                                                                          ? const Color(
-                                                                              0xFF30E8BF,
-                                                                            )
-                                                                          : Colors.white.withValues(
-                                                                              alpha: 0.7,
-                                                                            ),
-                                                                      fontSize:
-                                                                          15,
-                                                                      fontWeight:
-                                                                          FontWeight
-                                                                              .bold,
-                                                                      fontFamily:
-                                                                          'monospace',
-                                                                    ),
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                            ),
-                                                          );
-                                                        }),
-                                                      ),
-                                                    );
-                                                  },
-                                                ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Score Input Section
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: _isInputExpanded
-                  ? Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1B263B).withValues(alpha: 0.95),
-                        borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(24),
-                          topRight: Radius.circular(24),
-                        ),
-                        border: Border(
-                          top: BorderSide(
-                            color: const Color(
-                              0xFF30E8BF,
-                            ).withValues(alpha: 0.3),
-                            width: 1,
-                          ),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.5),
-                            blurRadius: 20,
-                            spreadRadius: 5,
-                          ),
-                        ],
-                      ),
-                      child: SafeArea(
-                        top: false,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Player name and cancel button row
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                // Current player name
-                                Expanded(
-                                  child: Text(
-                                    _activePlayers[_currentPlayerIndex].name
-                                        .toUpperCase(),
-                                    style: const TextStyle(
-                                      color: Color(0xFF30E8BF),
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 1,
-                                      fontFamily: 'serif',
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                // Cancel button
-                                GestureDetector(
-                                  key: const ValueKey('cancel-round'),
-                                  onTap: _cancelRound,
-                                  behavior: HitTestBehavior.opaque,
-                                  child: Container(
-                                    width: 32,
-                                    height: 32,
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.1,
-                                      ),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.2,
-                                        ),
-                                        width: 1,
-                                      ),
-                                    ),
-                                    child: const Icon(
-                                      Icons.close_rounded,
-                                      size: 18,
-                                      color: Colors.white70,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            // Preset Buttons - Row 1
-                            Row(
-                              children: [
-                                Expanded(child: _buildPresetButton(0)),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _buildPresetButton(-40, label: '-40'),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _buildPresetButton(
-                                    -140,
-                                    label: '-140',
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _buildPresetButton(
-                                    -500,
-                                    label: languageService.translate('rummy'),
-                                    isSpecial: true,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            // Preset Buttons - Row 2
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _buildPresetButton(5, label: '+5'),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _buildPresetButton(10, label: '+10'),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _buildPresetButton(15, label: '+15'),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _buildPresetButton(20, label: '+20'),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            // Preset Buttons - Row 3
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _buildPresetButton(30, label: '+30'),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _buildPresetButton(50, label: '+50'),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _buildPresetButton(100, label: '+100'),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _buildPresetButton(200, label: '+200'),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            // Input Field and Action Button
-                            Row(
-                              children: [
-                                // Score Input Field
-                                Expanded(
-                                  flex: 2,
-                                  child: Container(
-                                    constraints: const BoxConstraints(
-                                      minHeight: 56,
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.05,
-                                      ),
-                                      borderRadius: BorderRadius.circular(20),
-                                      border: Border.all(
-                                        color: const Color(
-                                          0xFF30E8BF,
-                                        ).withValues(alpha: 0.3),
-                                        width: 2,
-                                      ),
-                                    ),
-                                    child: Center(
-                                      child: TextField(
-                                        controller:
-                                            _scoreControllers[_activePlayers[_currentPlayerIndex]
-                                                .id],
-                                        keyboardType:
-                                            const TextInputType.numberWithOptions(
-                                              signed: true,
-                                            ),
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(
-                                          color: Color(0xFF30E8BF),
-                                          fontSize: 24,
-                                          fontWeight: FontWeight.w900,
-                                          fontFamily: 'monospace',
-                                        ),
-                                        decoration: InputDecoration(
-                                          errorText:
-                                              _scoreError(
-                                                    _activePlayers[_currentPlayerIndex]
-                                                        .id,
-                                                    _scoreControllers[_activePlayers[_currentPlayerIndex]
-                                                            .id]!
-                                                        .text,
-                                                  ) ==
-                                                  null
-                                              ? null
-                                              : languageService.translate(
-                                                  _scoreError(
-                                                    _activePlayers[_currentPlayerIndex]
-                                                        .id,
-                                                    _scoreControllers[_activePlayers[_currentPlayerIndex]
-                                                            .id]!
-                                                        .text,
-                                                  )!,
-                                                ),
-                                          errorMaxLines: 3,
-                                          border: InputBorder.none,
-                                          contentPadding: EdgeInsets.zero,
-                                          isDense: true,
-                                          hintText: '0',
-                                          hintStyle: TextStyle(
-                                            color: Colors.white24,
-                                            fontSize: 24,
-                                          ),
-                                        ),
-                                        onTap: () {
-                                          final controller =
-                                              _scoreControllers[_activePlayers[_currentPlayerIndex]
-                                                  .id]!;
-                                          // Select all text when tapped
-                                          controller.selection = TextSelection(
-                                            baseOffset: 0,
-                                            extentOffset:
-                                                controller.text.length,
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                // ADD POINT or COMPLETE ROUND Button
-                                Expanded(
-                                  flex: 2,
-                                  child: ElevatedButton(
-                                    onPressed: _isOnLastPlayer()
-                                        ? _finishRound
-                                        : _addPoint,
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: _isOnLastPlayer()
-                                          ? const Color(0xFFFFD700) // Gold
-                                          : const Color(0xFF30E8BF),
-                                      foregroundColor: _isOnLastPlayer()
-                                          ? Colors.black
-                                          : Colors.black,
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 16,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      elevation: 8,
-                                      shadowColor: _isOnLastPlayer()
-                                          ? const Color(
-                                              0xFFFFD700,
-                                            ).withValues(alpha: 0.5)
-                                          : const Color(
-                                              0xFF30E8BF,
-                                            ).withValues(alpha: 0.5),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          _isOnLastPlayer()
-                                              ? Icons.check_circle_rounded
-                                              : Icons.add_rounded,
-                                          size: 20,
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          _isOnLastPlayer()
-                                              ? languageService.translate(
-                                                  'complete',
-                                                )
-                                              : languageService.translate(
-                                                  'add_point',
-                                                ),
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w900,
-                                            letterSpacing: 2,
-                                            fontSize: 14,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  : SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: ElevatedButton(
-                                onPressed: _expandInput,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF30E8BF),
-                                  foregroundColor: Colors.black,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 20,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  elevation: 8,
-                                  shadowColor: const Color(
-                                    0xFF30E8BF,
-                                  ).withValues(alpha: 0.5),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Icon(Icons.add_rounded, size: 24),
-                                    const SizedBox(width: 3),
-                                    Text(
-                                      languageService.translate('add_round'),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 2,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            if (_rounds.isNotEmpty) ...[
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: ElevatedButton(
-                                  onPressed: _declareWinner,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFFFFD700),
-                                    foregroundColor: Colors.black,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 20,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                    elevation: 8,
-                                    shadowColor: const Color(
-                                      0xFFFFD700,
-                                    ).withValues(alpha: 0.5),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(
-                                        Icons.emoji_events_rounded,
-                                        size: 24,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        languageService.translate('finish'),
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: 2,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
+            LayoutBuilder(
+              builder: (context, constraints) =>
+                  constraints.maxHeight < 520 && constraints.maxWidth >= 600
+                  ? _landscape(constraints)
+                  : _portrait(constraints),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  bool get _padOpen => _isInputExpanded || _fix != null;
+
+  /// Title, sheet, then the keypad or the round buttons.
+  Widget _portrait(BoxConstraints constraints) {
+    final keyHeight = (constraints.maxHeight * 0.057).clamp(38.0, 52.0);
+    Widget page(double width, Widget child) => Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: width),
+        child: child,
+      ),
+    );
+    return Column(
+      children: [
+        SafeArea(bottom: false, child: page(900, _topBar())),
+        Expanded(
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 900),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: _sheet(),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (_padOpen) ...[
+          const SizedBox(height: 12),
+          ColoredBox(
+            color: sheetInk,
+            child: SafeArea(top: false, child: page(560, _pad(keyHeight))),
+          ),
+        ] else
+          SafeArea(top: false, child: page(900, _actions())),
+      ],
+    );
+  }
+
+  /// Short, wide screens: the sheet takes the full height on the left, with
+  /// the title and the keypad or buttons beside it.
+  Widget _landscape(BoxConstraints constraints) {
+    return SafeArea(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
+              child: _sheet(),
+            ),
+          ),
+          SizedBox(
+            width: (constraints.maxWidth * 0.5).clamp(330.0, 380.0),
+            child: Column(
+              children: [
+                _topBar(),
+                Expanded(
+                  child: _padOpen
+                      ? Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 0, 12, 12),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: ColoredBox(
+                              color: sheetInk,
+                              child: SingleChildScrollView(
+                                child: _pad(
+                                  _landscapeKey(constraints.maxHeight),
+                                  winsBeside: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : Align(
+                          alignment: Alignment.bottomCenter,
+                          child: _actions(),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Four rows of keys share the height the title and player line leave.
+  double _landscapeKey(double height) =>
+      ((height - MediaQuery.paddingOf(context).vertical - 166) / 4).clamp(
+        34.0,
+        52.0,
+      );
+
+  Widget _topBar() {
+    final style = IconButton.styleFrom(
+      backgroundColor: sheetInk,
+      foregroundColor: Colors.white,
+      minimumSize: const Size.square(44),
+    );
+    final language = context.read<LanguageService>();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      child: Row(
+        children: [
+          IconButton(
+            key: const ValueKey('close'),
+            onPressed: _back,
+            tooltip: language.translate(_padOpen ? 'sheet_back' : 'sheet_exit'),
+            icon: const Icon(Icons.close_rounded),
+            style: style,
+          ),
+          Expanded(
+            child: Text(
+              _fill('sheet_round', {
+                'n': '${(_fix?.round ?? _rounds.length) + 1}',
+              }),
+              key: const ValueKey('round-title'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: sheetText(28, color: Colors.white, height: 1.1).copyWith(
+                shadows: const [Shadow(color: Colors.black87, blurRadius: 8)],
+              ),
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('players'),
+            onPressed: _showPlayers,
+            tooltip: language.translate('sheet_players'),
+            icon: const Icon(Icons.person_add_alt_1_rounded),
+            style: style,
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _place(int rank) {
+    if (context.read<LanguageService>().currentLanguage != 'en') {
+      return '$rank.';
+    }
+    final teen = rank % 100 >= 11 && rank % 100 <= 13;
+    return '$rank${switch (rank % 10) {
+      1 when !teen => 'st',
+      2 when !teen => 'nd',
+      3 when !teen => 'rd',
+      _ => 'th',
+    }}';
+  }
+
+  Widget _sheet() {
+    final totals = _getTotals();
+    final fix = _fix;
+    final next = {'n': '${_rounds.length + 1}'};
+    return ScoreSheet(
+      players: List.of(_activePlayers),
+      totals: totals,
+      ranks: _rounds.isEmpty && _currentRound == null
+          ? const {}
+          : {
+              for (final p in _activePlayers)
+                p.id: scoreRank(totals.values, totals[p.id]!),
+            },
+      rounds: _rounds,
+      draft: _isInputExpanded ? Map.of(_scores) : null,
+      activeRound: fix?.round ?? (_isInputExpanded ? _rounds.length : null),
+      activePlayerId: fix?.id ?? (_isInputExpanded ? _currentId : null),
+      activeText: fix?.text ?? (_isInputExpanded ? _scores[_currentId]! : ''),
+      onCell: _onCell,
+      writeLabel: _fill('sheet_tap', next),
+      onWrite: _padOpen ? null : _expandInput,
+      placeLabel: _place,
+      roundLabel: context.read<LanguageService>().translate('sheet_round_word'),
+    );
+  }
+
+  Widget _pad(double keyHeight, {bool winsBeside = false}) {
+    final language = context.read<LanguageService>();
+    final totals = _getTotals();
+    final fix = _fix;
+    final id = fix?.id ?? _currentId;
+    final errorKey = fix == null ? _scoreError(id, _padText) : _fixError;
+    // A lone minus is only an error once someone tries to move on.
+    final showError = errorKey != null && (_showError || _padText != '-');
+    final position = _roundEntryPlayerIds.indexOf(id);
+    final hasNext =
+        fix == null &&
+        position >= 0 &&
+        position < _roundEntryPlayerIds.length - 1;
+    String nameOf(String id) =>
+        _activePlayers.firstWhere((p) => p.id == id).name;
+
+    final pad = Focus(
+      focusNode: _entryFocus,
+      autofocus: true,
+      onKeyEvent: _onKeyEvent,
+      child: ScorePad(
+        playerName: nameOf(id),
+        summary: fix != null
+            ? _fill('sheet_was', {
+                'score': sheetScore(_rounds[fix.round][id] ?? 0),
+              })
+            : _fill('sheet_total', {
+                'before': sheetScore(totals[id]! - (_currentRound?[id] ?? 0)),
+                'after': errorKey == null ? sheetScore(totals[id]!) : '?',
+              }),
+        error: showError ? language.translate(errorKey) : null,
+        onKey: _onPadKey,
+        onWin: _applyWin,
+        translate: language.translate,
+        backLabel: language.translate(
+          fix == null ? 'sheet_back' : 'sheet_cancel',
+        ),
+        onBack: fix != null
+            ? _closeFix
+            : position > 0
+            ? _previous
+            : null,
+        nextLabel: language.translate(
+          fix != null
+              ? 'sheet_save'
+              : hasNext
+              ? 'sheet_next'
+              : 'sheet_save_round',
+        ),
+        nextName: hasNext ? nameOf(_roundEntryPlayerIds[position + 1]) : null,
+        onNext: _next,
+        keyHeight: keyHeight,
+        winsBeside: winsBeside,
+      ),
+    );
+    // Key labels already shrink to fit; larger text here would only push the
+    // sheet off small screens.
+    return MediaQuery.withClampedTextScaling(maxScaleFactor: 1.2, child: pad);
+  }
+
+  Widget _actions() {
+    final language = context.read<LanguageService>();
+    Widget label(String text) =>
+        FittedBox(fit: BoxFit.scaleDown, child: Text(text, maxLines: 1));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 5,
+            child: ElevatedButton(
+              key: const ValueKey('write-round'),
+              onPressed: _expandInput,
+              style: sheetButton(
+                background: sheetRed,
+                height: 58,
+                fontSize: 21,
+              ),
+              child: label(
+                _fill('sheet_write', {'n': '${_rounds.length + 1}'}),
+              ),
+            ),
+          ),
+          if (_rounds.isNotEmpty) ...[
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: ElevatedButton(
+                key: const ValueKey('finish'),
+                onPressed: _declareWinner,
+                style: sheetButton(
+                  background: sheetInk,
+                  height: 58,
+                  fontSize: 19,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: label(language.translate('sheet_finish')),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

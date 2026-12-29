@@ -56,39 +56,55 @@ const Map<String, String> enTranslations = {
   'reset': 'RESET',
 
   // Tracking Screen
-  'points_tracker': 'POINTS TRACKER',
+  'sheet_round': 'Round {n}',
+  'sheet_round_word': 'round',
+  'sheet_write': 'Write round {n}',
+  'sheet_tap': 'Tap to write round {n}',
+  'sheet_finish': 'Finish',
+  'sheet_next': 'Next',
+  'sheet_save': 'Save',
+  'sheet_save_round': 'Save round',
+  'sheet_back': 'Back',
+  'sheet_cancel': 'Cancel',
+  'sheet_win': 'Win',
+  'sheet_hand': 'Hand',
+  'sheet_rummy': 'Rummy',
+  'sheet_sign': 'Plus or minus',
+  'sheet_delete': 'Delete',
+  'sheet_total': 'Total {before} → {after}',
+  'sheet_was': 'Was {score}',
+  'sheet_players': 'Players',
+  'sheet_players_hint': 'New players join with 0 points for earlier rounds.',
+  'sheet_players_min':
+      'A game needs at least 2 players, so nobody can be removed now.',
+  'sheet_remove': 'Remove',
+  'sheet_remove_title': 'Remove {name}?',
+  'sheet_remove_message':
+      'Their column and all their scores will be deleted from this game.',
+  'sheet_add_player': 'Add player',
+  'sheet_new_name': 'New player name',
+  'sheet_add': 'Add',
+  'sheet_done': 'Done',
+  'sheet_discard_title': 'Discard round {n}?',
+  'sheet_discard_message': 'The scores typed for this round will be lost.',
+  'sheet_discard': 'Discard round',
+  'sheet_keep_writing': 'Keep writing',
+  'sheet_exit_title': 'Leave this game?',
+  'sheet_exit_message': 'All rounds in this game will be lost.',
+  'sheet_exit': 'Leave game',
+  'sheet_keep_playing': 'Keep playing',
+  'sheet_finish_title': 'Finish the game?',
+  'sheet_finish_one':
+      '{names} wins with {score} points and gets one career win.',
+  'sheet_finish_shared':
+      '{names} share the win with {score} points. Each gets one career win.',
+  'sheet_and': 'and',
+  'sheet_finish_game': 'Finish game',
+  'sheet_retry': 'Try again',
   'invalid_score': 'Enter a whole number from -2147483648 to 2147483647.',
   'score_total_overflow':
       'This score would exceed the supported total. Enter a smaller value.',
-  'no_rounds': 'Ready to score',
-  'no_rounds_hint': 'Add a round below to record your first scores.',
-  'add_round': 'ADD ROUND',
-  'finish': 'FINISH',
-  'add_point': 'ADD POINT',
-  'complete': 'COMPLETE',
-  'exit_game': 'EXIT GAME?',
-  'exit_game_warning':
-      'You have rounds in progress. Are you sure you want to exit? All progress will be lost.',
-  'exit': 'EXIT',
-  'finish_game': 'FINISH GAME?',
-  'finish_game_confirm':
-      'Finish the game? Every player tied for the lowest total receives one career win.',
   'finish_save_failed': 'Could not save the result. Retry to finish the game.',
-  'retry': 'RETRY',
-  'remove_player': 'REMOVE PLAYER?',
-  'remove_player_confirm': 'from the game? This action cannot be undone.',
-  'remove': 'REMOVE',
-  'minimum_players_required': 'Minimum 2 players required',
-  'player_removed': 'removed',
-  'add_player': 'ADD PLAYER',
-  'add_new_player': 'ADD NEW PLAYER',
-  'select_existing_player': 'SELECT EXISTING',
-  'no_available_players': 'All players are already in the session',
-  'player_added': 'added to session',
-  'edit_score': 'EDIT SCORE',
-  'score_updated': 'Score updated',
-  'or_divider': 'OR',
-  'create_new': 'CREATE NEW',
 
   // Win Screen
   'winner': 'WINNER',
@@ -101,9 +117,6 @@ const Map<String, String> enTranslations = {
   // Team Credits
   'project_lead': 'PROJECT LEAD',
   'close': 'CLOSE',
-
-  // Common
-  'rummy': 'RUMMY',
 
   // How to Play
   'how_to_play': 'HOW TO PLAY',
@@ -119,15 +132,15 @@ const Map<String, String> enTranslations = {
       '- Regular Win: -40 points\n'
       '- Going Out (Hand): -140 points\n'
       '- Rummy Win: -500 points\n\n'
-      'You can also add custom positive or negative scores using the input field.\n\n'
+      'You can also type any other positive or negative score on the keypad.\n\n'
       '4. Adding Rounds\n\n'
-      'Tap "ADD ROUND" to start entering scores for a new round. Select each player and enter their score using preset buttons or the custom input field. Tap "ADD POINT" to move to the next player, or "COMPLETE" when finished with all players.\n\n'
+      'Tap "Write round" or the empty line under the last round. Players are scored from left to right: tap Win, Hand or Rummy for the winner and type the points for everyone else (+/− switches the sign). "Next" moves to the next player and "Save round" finishes the round. Tap any box in the round to jump to it.\n\n'
       '5. Tracking Progress\n\n'
-      'Players are sorted live by their total score (lowest first), including scores being entered. Equal totals share a rank (1st, 1st, 3rd). The score-entry sequence stays fixed for the round. The current round is highlighted in teal. Completed rounds appear as columns on the right.\n\n'
+      'Every player has a column with their place and total on top, and every round is one line. The yellow column is in the lead (lowest total); equal totals share a place (1st, 1st, 3rd). Tap any past score to correct it.\n\n'
       '6. Finishing the Game\n\n'
-      'When ready, tap "FINISH". Every player with the lowest total score shares the win and receives one full career win in the Rankings section.\n\n'
-      '7. Removing Players\n\n'
-      'You can remove players during a game by tapping the X button next to their name. At least 2 players must remain in the game.\n\n'
+      'When ready, tap "Finish". Every player with the lowest total score shares the win and receives one full career win in the Rankings section.\n\n'
+      '7. Adding and Removing Players\n\n'
+      'Tap the player button in the top right corner to add or remove players during a game. At least 2 players must remain in the game.\n\n'
       '8. Game State\n\n'
       'Your game progress is automatically saved. If you exit and return, you can resume from where you left off by tapping "PLAY NOW" again.',
 };

@@ -84,12 +84,13 @@ void main() {
       await tester.runAsync(() => LocalWrites.flush());
       store.rosterSnapshots.clear();
       store.failRoster = true;
-      await tester.tap(find.widgetWithText(ElevatedButton, 'FINISH'));
+      final sheet = find.byKey(const ValueKey('finish-sheet'));
+      await tester.tap(find.byKey(const ValueKey('finish')));
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.widgetWithText(ElevatedButton, 'FINISH'),
+          of: sheet,
+          matching: find.widgetWithText(ElevatedButton, 'Finish game'),
         ),
       );
       await tester.pumpAndSettle();
@@ -101,26 +102,26 @@ void main() {
       expect(await GameStateService().loadGameState(), isNotNull);
       expect(
         tester
-            .widget<TextButton>(find.widgetWithText(TextButton, 'CANCEL'))
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Keep playing'))
             .onPressed,
         isNull,
       );
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
-      await tester.tap(find.widgetWithText(ElevatedButton, 'RETRY'));
+      expect(sheet, findsOneWidget);
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Try again'));
       await tester.pumpAndSettle();
       expect(store.rosterSnapshots.length, 2);
       expect(store.rosterSnapshots.toSet().length, 1);
 
       store.failRoster = false;
       store.failRemoval = true;
-      await tester.tap(find.widgetWithText(ElevatedButton, 'RETRY'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Try again'));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(sheet, findsOneWidget);
       expect(find.byType(PhaseThreeWinScreen), findsNothing);
       store.failRemoval = false;
-      await tester.tap(find.widgetWithText(ElevatedButton, 'RETRY'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Try again'));
       await tester.pumpAndSettle();
       expect(find.byType(PhaseThreeWinScreen), findsOneWidget);
       expect(store.rosterSnapshots.length, 3);
