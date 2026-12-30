@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:rummy_tracker/game_flow/game_moments.dart';
+import 'package:rummy_tracker/game_flow/late_join.dart';
 import 'package:rummy_tracker/game_flow/score_chart.dart';
 import 'package:rummy_tracker/game_flow/score_format.dart';
 import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
@@ -9,11 +10,17 @@ import 'package:rummy_tracker/offline_db/player_service.dart';
 
 /// The totals chart and the key moments of a finished game.
 class GameAnalytics extends StatelessWidget {
-  const GameAnalytics({super.key, required this.players, required this.rounds});
+  const GameAnalytics({
+    super.key,
+    required this.players,
+    required this.rounds,
+    this.joins = const {},
+  });
 
   /// Best first.
   final List<Player> players;
   final List<Map<String, int>> rounds;
+  final Map<String, LateJoin> joins;
 
   @override
   Widget build(BuildContext context) {
@@ -78,10 +85,13 @@ class GameAnalytics extends StatelessWidget {
     );
     final best = bestRound(ids, rounds);
     final worst = worstRound(ids, rounds);
-    final lead = tookTheLead(ids, rounds);
+    final lead = tookTheLead(ids, rounds, joins);
     final totals = [
       for (final id in ids)
-        rounds.fold(0, (sum, round) => sum + (round[id] ?? 0)),
+        rounds.fold(
+          joins[id]?.points ?? 0,
+          (sum, round) => sum + (round[id] ?? 0),
+        ),
     ];
     final margin = totals
         .where((total) => total > totals.first)
@@ -93,7 +103,7 @@ class GameAnalytics extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ScoreChart(players: players, rounds: rounds),
+          ScoreChart(players: players, rounds: rounds, joins: joins),
           const SizedBox(height: 10),
           if (best != null) round('win_best', best),
           if (worst != null) round('win_worst', worst),

@@ -17,6 +17,10 @@ class ScoreSheet extends StatefulWidget {
   final Map<String, int> ranks;
   final List<Map<String, int>> rounds;
 
+  /// Points late joiners started with; a line above the first round.
+  final Map<String, int> starts;
+  final String startLabel;
+
   /// Text typed so far for the round being written, or null between rounds.
   final Map<String, String>? draft;
 
@@ -43,6 +47,8 @@ class ScoreSheet extends StatefulWidget {
     required this.rounds,
     required this.placeLabel,
     required this.roundLabel,
+    this.starts = const {},
+    this.startLabel = '',
     this.draft,
     this.activeRound,
     this.activePlayerId,
@@ -95,7 +101,8 @@ class _ScoreSheetState extends State<ScoreSheet> {
       }
       return;
     }
-    _show(_vertical, row * _rowHeight, _rowHeight, jump);
+    final line = row + (widget.starts.isEmpty ? 0 : 1);
+    _show(_vertical, line * _rowHeight, _rowHeight, jump);
     final column = widget.players.indexWhere(
       (p) => p.id == widget.activePlayerId,
     );
@@ -326,6 +333,10 @@ class _ScoreSheetState extends State<ScoreSheet> {
     return CustomScrollView(
       controller: _vertical,
       slivers: [
+        if (widget.starts.isNotEmpty)
+          SliverToBoxAdapter(
+            child: SizedBox(height: _rowHeight, child: _startRow(cellSize)),
+          ),
         SliverFixedExtentList.builder(
           itemExtent: _rowHeight,
           itemCount: _rowCount,
@@ -379,7 +390,50 @@ class _ScoreSheetState extends State<ScoreSheet> {
     border: Border(top: BorderSide(color: sheetInk.withValues(alpha: 0.16))),
   );
 
-  Widget _row(int round, double cellSize) {
+  Widget _row(int round, double cellSize) => _line(
+    Text(
+      '${round + 1}',
+      key: ValueKey('round-${round + 1}'),
+      style: sheetText(15, weight: FontWeight.w600, color: sheetMuted),
+    ),
+    (player) => _cell(round, player, cellSize),
+  );
+
+  Widget _startRow(double cellSize) => _line(
+    ExcludeSemantics(
+      child: Text(
+        widget.startLabel,
+        key: const ValueKey('start-label'),
+        style: sheetText(15, weight: FontWeight.w600, color: sheetMuted),
+      ),
+    ),
+    (player) {
+      final points = widget.starts[player.id];
+      if (points == null) return const SizedBox.shrink();
+      return Semantics(
+        label: '${player.name}, ${widget.startLabel}, ${sheetScore(points)}',
+        excludeSemantics: true,
+        child: Center(
+          key: ValueKey('start-${player.id}'),
+          child: _SheetNumber(
+            points,
+            width: _column,
+            style: _scoreStyle(cellSize, negative: points < 0),
+          ),
+        ),
+      );
+    },
+  );
+
+  static TextStyle _scoreStyle(double size, {required bool negative}) =>
+      sheetText(
+        size,
+        weight: negative ? FontWeight.w700 : FontWeight.w500,
+        color: negative ? sheetRedInk : sheetInk,
+      );
+
+  /// One ruled line: [label] in the gutter, then a [cell] for every player.
+  Widget _line(Widget label, Widget Function(Player player) cell) {
     return DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: _ruled,
@@ -391,7 +445,7 @@ class _ScoreSheetState extends State<ScoreSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final player in widget.players)
-                  _tinted(player.id, child: _cell(round, player, cellSize)),
+                  _tinted(player.id, child: cell(player)),
               ],
             ),
           ),
@@ -401,18 +455,8 @@ class _ScoreSheetState extends State<ScoreSheet> {
               width: _gutter,
               color: sheetPaper,
               alignment: Alignment.center,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  '${round + 1}',
-                  key: ValueKey('round-${round + 1}'),
-                  style: sheetText(
-                    15,
-                    weight: FontWeight.w600,
-                    color: sheetMuted,
-                  ),
-                ),
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: FittedBox(fit: BoxFit.scaleDown, child: label),
             ),
           ),
         ],
@@ -429,11 +473,7 @@ class _ScoreSheetState extends State<ScoreSheet> {
         ? '${widget.rounds[round][player.id] ?? 0}'
         : widget.draft?[player.id] ?? '';
     final value = parseScore(text);
-    final style = sheetText(
-      size,
-      weight: text.startsWith('-') ? FontWeight.w700 : FontWeight.w500,
-      color: text.startsWith('-') ? sheetRedInk : sheetInk,
-    );
+    final style = _scoreStyle(size, negative: text.startsWith('-'));
     final onCell = widget.onCell;
     return Semantics(
       button: onCell != null,

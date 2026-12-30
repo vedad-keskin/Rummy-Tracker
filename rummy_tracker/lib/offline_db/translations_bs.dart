@@ -111,7 +111,7 @@ const Map<String, String> bsTranslations = {
   'sheet_total': 'Ukupno {before} → {after}',
   'sheet_was': 'Bilo je {score}',
   'sheet_players': 'Igrači',
-  'sheet_players_hint': 'Novi igrači dobijaju 0 bodova za ranije runde.',
+  'sheet_players_hint': 'Sami birate sa koliko bodova novi igrač počinje.',
   'sheet_players_min':
       'Za igru su potrebna najmanje 2 igrača, pa sada niko ne može biti uklonjen.',
   'sheet_remove': 'Ukloni',
@@ -119,6 +119,10 @@ const Map<String, String> bsTranslations = {
   'sheet_remove_message':
       'Kolona i svi bodovi tog igrača bit će obrisani iz ove igre.',
   'sheet_add_player': 'Dodaj igrača',
+  'sheet_start': 'Start',
+  'sheet_start_title': 'Početni bodovi za igrača {name}',
+  'sheet_start_message':
+      'Najmanje bodova vodi. Ukupni bodovi su sada od {low} do {high}.',
   'sheet_new_name': 'Ime novog igrača',
   'sheet_add': 'Dodaj',
   'sheet_done': 'Gotovo',
@@ -179,7 +183,7 @@ const Map<String, String> bsTranslations = {
   'help_fix': 'Ispravite grešku',
   'help_fix_text': 'Dodirnite bilo koje ranije bodove, upišite tačne i spasite. Ukupni bodovi se mijenjaju s njima.',
   'help_players': 'Promijenite igrače',
-  'help_players_text': 'Neko dolazi ili odlazi? Koristite dugme u gornjem desnom uglu. Novi igrači počinju sa 0 bodova za ranije runde, a najmanje 2 igrača moraju ostati.',
+  'help_players_text': 'Neko dolazi ili odlazi? Koristite dugme u gornjem desnom uglu. Sami birate sa koliko bodova novi igrač počinje, a najmanje 2 igrača moraju ostati.',
   'help_finish': 'Završite igru',
   'help_finish_text': 'Dodirnite "Završi". Najmanje bodova pobjeđuje i donosi jednu pobjedu na rang listi. Jednaki rezultati dijele pobjedu. Rang lista čuva i list bodova svake završene igre.',
   'help_pause': 'Napravite pauzu',

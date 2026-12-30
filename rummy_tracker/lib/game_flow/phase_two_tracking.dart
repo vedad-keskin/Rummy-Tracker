@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:rummy_tracker/components/table_background.dart';
+import 'package:rummy_tracker/game_flow/late_join.dart';
 import 'package:rummy_tracker/game_flow/phase_three_win.dart';
 import 'package:rummy_tracker/game_flow/score_format.dart';
 import 'package:rummy_tracker/game_flow/score_rank.dart';
@@ -32,6 +35,9 @@ class PhaseTwoTrackingScreen extends StatefulWidget {
 
 class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
   final List<Map<String, int>> _rounds = [];
+
+  /// Players who came into the running game, by id.
+  final Map<String, LateJoin> _joins = {};
 
   /// Text entered for each player in the current round, as saved. Empty until
   /// the player has been scored, which counts as 0.
@@ -74,6 +80,10 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
           if (playersById.containsKey(id)) playersById[id]!,
       ];
       _rounds.addAll(savedState.rounds);
+      _joins.addAll({
+        for (final MapEntry(:key, :value) in savedState.joins.entries)
+          if (playersById.containsKey(key)) key: value,
+      });
       _currentRound = savedState.currentRound;
       final savedIndex = savedState.currentPlayerIndex;
       final currentId =
@@ -126,6 +136,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
         isInputExpanded: _isInputExpanded,
         scoreControllers: Map.of(_scores),
         roundEntryPlayerIds: _roundEntryPlayerIds,
+        joins: _joins,
       ),
     );
   }
@@ -152,13 +163,17 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
 
   String? _scoreError(String id, String text, {int? replacingRound}) =>
       scoreError(text, [
+        _joins[id]?.points ?? 0,
         for (var i = 0; i < _rounds.length; i++)
           if (i != replacingRound) _rounds[i][id] ?? 0,
         if (replacingRound != null) _currentRound?[id] ?? 0,
       ]);
 
   Map<String, int> _getTotals({bool includeCurrentRound = true}) {
-    final totals = {for (final player in _activePlayers) player.id: 0};
+    final totals = {
+      for (final player in _activePlayers)
+        player.id: _joins[player.id]?.points ?? 0,
+    };
     final fix = _fix;
     for (final round in [
       for (var i = 0; i < _rounds.length; i++)
@@ -414,6 +429,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
       if (_fix?.id == player.id) _fix = null;
       _activePlayers.remove(player);
       _scores.remove(player.id);
+      _joins.remove(player.id);
       _currentRound?.remove(player.id);
       _roundEntryPlayerIds.remove(player.id);
       final nextId = currentId != player.id
@@ -431,16 +447,35 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
   }
 
   Future<void> _addPlayer() async {
+    // What a joiner's points compare to: the totals before this round.
+    final totals = _getTotals(includeCurrentRound: false).values;
+    final low = totals.reduce(math.min);
+    final high = totals.reduce(math.max);
+    int? points;
     final player = await showAddPlayerSheet(
       context,
       playerService: _playerService,
       activeIds: _activePlayers.map((p) => p.id).toSet(),
+      beforeAdd: (name) async {
+        points = await showStartingPointsSheet(
+          context,
+          title: _fill('sheet_start_title', {'name': name}),
+          message: low == high
+              ? null
+              : _fill('sheet_start_message', {
+                  'low': sheetScore(low),
+                  'high': sheetScore(high),
+                }),
+        );
+        return points != null;
+      },
     );
     if (player == null || !mounted) return;
     if (_activePlayers.any((p) => p.id == player.id)) return;
     setState(() {
       _activePlayers.add(player);
       _scores[player.id] = '';
+      _joins[player.id] = (points: points ?? 0, after: _rounds.length);
       // Backfill 0 scores for every earlier round.
       for (final round in _rounds) {
         round[player.id] = 0;
@@ -519,6 +554,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
       finishedAt: DateTime.now(),
       players: [for (final entry in rankings) entry.key],
       rounds: [..._rounds, ?_currentRound],
+      joins: Map.of(_joins),
     );
     bool awardRequested = false;
     bool saving = false;
@@ -604,6 +640,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
           builder: (_) => PhaseThreeWinScreen(
             rankings: rankings,
             rounds: [..._rounds, ?_currentRound],
+            joins: game.joins,
           ),
         ),
       );
@@ -792,10 +829,11 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
     final totals = _getTotals();
     final fix = _fix;
     final next = {'n': '${_rounds.length + 1}'};
+    final starts = startingPoints(_joins);
     return ScoreSheet(
       players: List.of(_activePlayers),
       totals: totals,
-      ranks: _rounds.isEmpty && _currentRound == null
+      ranks: _rounds.isEmpty && _currentRound == null && starts.isEmpty
           ? const {}
           : {
               for (final p in _activePlayers)
@@ -811,6 +849,8 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
       onWrite: _padOpen ? null : _expandInput,
       placeLabel: context.read<LanguageService>().place,
       roundLabel: context.read<LanguageService>().translate('sheet_round_word'),
+      starts: starts,
+      startLabel: context.read<LanguageService>().translate('sheet_start'),
     );
   }
 

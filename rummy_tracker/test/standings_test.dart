@@ -406,6 +406,7 @@ void main() {
     expect(find.text('Remove'), findsNothing);
     await confirm('Add player');
     await tap('add-vedo');
+    await confirm('Add player');
     nextSays('Vedo');
     await enter('-140');
     await tap('players');

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:rummy_tracker/game_flow/late_join.dart';
 import 'package:rummy_tracker/game_flow/score_format.dart';
 import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
@@ -23,13 +24,24 @@ const _seriesColors = [
 /// Up to this many names fit beside the ends of their lines.
 const _maxEndLabels = 4;
 
+/// A dash before the player came into the game.
+String _totalText(int? total) => total == null ? '–' : sheetScore(total);
+
 /// Running totals per player across rounds; drag or tap to read a round.
 class ScoreChart extends StatefulWidget {
   /// Best first.
   final List<Player> players;
   final List<Map<String, int>> rounds;
 
-  const ScoreChart({super.key, required this.players, required this.rounds});
+  /// Late joiners; their lines begin where they came in.
+  final Map<String, LateJoin> joins;
+
+  const ScoreChart({
+    super.key,
+    required this.players,
+    required this.rounds,
+    this.joins = const {},
+  });
 
   @override
   State<ScoreChart> createState() => _ScoreChartState();
@@ -40,15 +52,23 @@ class _ScoreChartState extends State<ScoreChart> {
   late final List<Player> _players = widget.players
       .take(_seriesColors.length)
       .toList();
-  late final List<List<int>> _series = [
+  late final List<List<int?>> _series = [
     for (final player in _players) _runningTotals(player.id),
   ];
 
   bool get _endLabels => _players.length <= _maxEndLabels;
 
-  List<int> _runningTotals(String id) {
-    var total = 0;
-    return [0, for (final round in widget.rounds) total += round[id] ?? 0];
+  /// Null for the rounds before the player joined.
+  List<int?> _runningTotals(String id) {
+    final (:points, :after) = widget.joins[id] ?? (points: 0, after: 0);
+    var total = points;
+    final totals = [
+      total,
+      for (final round in widget.rounds) total += round[id] ?? 0,
+    ];
+    return [
+      for (final (index, total) in totals.indexed) index < after ? null : total,
+    ];
   }
 
   void _select(Offset position, double width, {bool toggle = false}) {
@@ -100,7 +120,7 @@ class _ScoreChartState extends State<ScoreChart> {
               return Semantics(
                 label: [
                   for (final (i, player) in _players.indexed)
-                    '${player.name} ${sheetScore(_series[i][index])}',
+                    '${player.name} ${_totalText(_series[i][index])}',
                 ].join(', '),
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -173,7 +193,7 @@ class _ScoreChartState extends State<ScoreChart> {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    sheetScore(_series[i][index]),
+                    _totalText(_series[i][index]),
                     maxLines: 1,
                     style: sheetText(14),
                   ),
@@ -192,7 +212,7 @@ class _ChartPainter extends CustomPainter {
   static const _top = 6.0;
   static const _bottom = 20.0;
 
-  final List<List<int>> series;
+  final List<List<int?>> series;
 
   /// Written beside the ends of the lines; null when a legend does it.
   final List<String>? names;
@@ -212,7 +232,7 @@ class _ChartPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (series.isEmpty) return;
     final rounds = series.first.length - 1;
-    final values = series.expand((s) => s);
+    final values = series.expand((s) => s).nonNulls;
     var low = math.min(0, values.reduce(math.min)).toDouble();
     var high = math.max(0, values.reduce(math.max)).toDouble();
     if (high == low) high = low + 1;
@@ -275,10 +295,11 @@ class _ChartPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
     // Winner last so its line sits on top.
     for (var s = series.length - 1; s >= 0; s--) {
-      final start = point(0, 0);
+      final joined = series[s].indexWhere((value) => value != null);
+      final start = point(joined, series[s][joined]!);
       final path = Path()..moveTo(start.dx, start.dy);
-      for (var i = 1; i <= rounds; i++) {
-        final p = point(i, series[s][i]);
+      for (var i = joined + 1; i <= rounds; i++) {
+        final p = point(i, series[s][i]!);
         path.lineTo(p.dx, p.dy);
       }
       canvas.drawPath(path, line..color = _seriesColors[s]);
@@ -298,7 +319,9 @@ class _ChartPainter extends CustomPainter {
       );
     }
     for (var s = series.length - 1; s >= 0; s--) {
-      final p = point(index, series[s][index]);
+      final value = series[s][index];
+      if (value == null) continue;
+      final p = point(index, value);
       canvas.drawCircle(p, 6.5, Paint()..color = sheetPaper);
       canvas.drawCircle(p, 4.5, Paint()..color = _seriesColors[s]);
     }
@@ -321,9 +344,9 @@ class _ChartPainter extends CustomPainter {
         (
           name: _text(names![s], 14, maxWidth: width),
           total: _text(
-            series[s][index].abs() < 1000000
-                ? sheetScore(series[s][index])
-                : compactScore(series[s][index]),
+            (series[s][index] ?? 0).abs() < 1000000
+                ? _totalText(series[s][index])
+                : compactScore(series[s][index]!),
             14,
             weight: FontWeight.w600,
             maxWidth: width,
@@ -331,7 +354,7 @@ class _ChartPainter extends CustomPainter {
         ),
     ];
     final height = labels.first.name.height + labels.first.total.height;
-    final tops = [for (final s in series) y(s.last) - height / 2];
+    final tops = [for (final s in series) y(s.last!) - height / 2];
     // Up from the bottom edge, then back down where the top is reached.
     var limit = size.height - height;
     for (var s = 0; s < tops.length; s++) {

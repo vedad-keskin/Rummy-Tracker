@@ -4,6 +4,7 @@ import 'package:rummy_tracker/components/table_background.dart';
 import 'package:rummy_tracker/components/player_cards.dart';
 import 'package:rummy_tracker/components/sheet_top_bar.dart';
 import 'package:rummy_tracker/game_flow/game_analytics.dart';
+import 'package:rummy_tracker/game_flow/late_join.dart';
 import 'package:rummy_tracker/game_flow/tracking/score_sheet.dart';
 import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
 import 'package:rummy_tracker/offline_db/game_history_service.dart';
@@ -34,6 +35,8 @@ class _PastGameScreenState extends State<PastGameScreen> {
       rounds: game.rounds,
       placeLabel: language.place,
       roundLabel: language.translate('sheet_round_word'),
+      starts: startingPoints(game.joins),
+      startLabel: language.translate('sheet_start'),
     );
     final analytics = Container(
       key: const ValueKey('past-analytics'),
@@ -49,7 +52,11 @@ class _PastGameScreenState extends State<PastGameScreen> {
         ],
       ),
       clipBehavior: Clip.antiAlias,
-      child: GameAnalytics(players: game.players, rounds: game.rounds),
+      child: GameAnalytics(
+        players: game.players,
+        rounds: game.rounds,
+        joins: game.joins,
+      ),
     );
     return Scaffold(
       backgroundColor: sheetInk,

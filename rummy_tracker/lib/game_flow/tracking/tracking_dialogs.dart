@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:rummy_tracker/game_flow/score_validation.dart';
 import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/offline_db/player_service.dart';
@@ -90,6 +91,21 @@ class PaperTextButton extends StatelessWidget {
   );
 }
 
+InputDecoration _fieldDecoration({required String hint, String? error}) =>
+    InputDecoration(
+      hintText: hint,
+      hintStyle: sheetText(18, weight: FontWeight.w500, color: sheetMuted),
+      errorText: error,
+      errorMaxLines: 3,
+      errorStyle: sheetText(15, weight: FontWeight.w600, color: sheetRed),
+      filled: true,
+      fillColor: Colors.white,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide.none,
+      ),
+    );
+
 /// White field for a player name; [taken] shows that someone has it already.
 class PaperNameField extends StatelessWidget {
   final TextEditingController controller;
@@ -119,17 +135,9 @@ class PaperNameField extends StatelessWidget {
       textCapitalization: TextCapitalization.words,
       style: sheetText(18, weight: FontWeight.w600),
       cursorColor: sheetInk,
-      decoration: InputDecoration(
-        hintText: language.translate('sheet_new_name'),
-        hintStyle: sheetText(18, weight: FontWeight.w500, color: sheetMuted),
-        errorText: taken ? language.translate('player_already_exists') : null,
-        errorStyle: sheetText(15, weight: FontWeight.w600, color: sheetRed),
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide.none,
-        ),
+      decoration: _fieldDecoration(
+        hint: language.translate('sheet_new_name'),
+        error: taken ? language.translate('player_already_exists') : null,
       ),
       onChanged: (_) => onChanged(),
       onSubmitted: (_) => onSubmitted(),
@@ -232,11 +240,131 @@ Future<void> showPlayersSheet(
   );
 }
 
+/// Asks how many points a late joiner starts with; null when cancelled.
+Future<int?> showStartingPointsSheet(
+  BuildContext context, {
+  required String title,
+  String? message,
+}) => showPaperSheet<int>(
+  context,
+  builder: (_) => _StartingPointsSheet(title: title, message: message),
+);
+
+class _StartingPointsSheet extends StatefulWidget {
+  final String title;
+  final String? message;
+
+  const _StartingPointsSheet({required this.title, required this.message});
+
+  @override
+  State<_StartingPointsSheet> createState() => _StartingPointsSheetState();
+}
+
+class _StartingPointsSheetState extends State<_StartingPointsSheet> {
+  final _points = TextEditingController();
+  final _focus = FocusNode();
+  String? _error;
+
+  @override
+  void dispose() {
+    _points.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  /// Not every number keyboard has a minus.
+  void _changeSign() {
+    final text = _points.text;
+    final changed = text.startsWith('-') ? text.substring(1) : '-$text';
+    _points.value = TextEditingValue(
+      text: changed,
+      selection: TextSelection.collapsed(offset: changed.length),
+    );
+    setState(() => _error = null);
+    _focus.requestFocus();
+  }
+
+  void _submit() {
+    final text = _points.text.trim();
+    // Untouched counts as 0, as it does on the sheet.
+    final points = text.isEmpty ? '0' : text;
+    final error = scoreError(points, const []);
+    if (error == null) {
+      Navigator.of(context).pop(parseScore(points));
+      return;
+    }
+    setState(() => _error = error);
+    _focus.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = context.watch<LanguageService>().translate;
+    final error = _error;
+    return PaperSheet(
+      title: widget.title,
+      message: widget.message,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextField(
+                key: const ValueKey('start-points'),
+                controller: _points,
+                focusNode: _focus,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  signed: true,
+                ),
+                textInputAction: TextInputAction.done,
+                style: sheetText(18, weight: FontWeight.w600),
+                cursorColor: sheetInk,
+                decoration: _fieldDecoration(
+                  hint: '0',
+                  error: error == null ? null : tr(error),
+                ),
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+                // Keeps the keyboard up while the points are refused.
+                onEditingComplete: () {},
+                onSubmitted: (_) => _submit(),
+              ),
+            ),
+            const SizedBox(width: 10),
+            ElevatedButton(
+              key: const ValueKey('start-sign'),
+              onPressed: _changeSign,
+              style: sheetButton(background: sheetInk, fontSize: 18),
+              child: Text('+/\u2212', semanticsLabel: tr('sheet_sign')),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        ElevatedButton(
+          onPressed: _submit,
+          style: sheetButton(background: sheetRed),
+          child: Text(tr('sheet_add_player')),
+        ),
+        const SizedBox(height: 4),
+        PaperTextButton(
+          label: tr('sheet_back'),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
+    );
+  }
+}
+
 /// Picks a roster player not yet in the game, or creates one by name.
+/// [beforeAdd] gets the name first; on false nobody is created and the sheet
+/// stays open.
 Future<Player?> showAddPlayerSheet(
   BuildContext context, {
   required PlayerService playerService,
   required Set<String> activeIds,
+  Future<bool> Function(String name)? beforeAdd,
 }) async {
   final available = (await playerService.loadPlayers())
       .where((p) => !activeIds.contains(p.id))
@@ -248,6 +376,7 @@ Future<Player?> showAddPlayerSheet(
       playerService: playerService,
       activeIds: activeIds,
       available: available,
+      beforeAdd: beforeAdd,
     ),
   );
 }
@@ -256,11 +385,13 @@ class _AddPlayerSheet extends StatefulWidget {
   final PlayerService playerService;
   final Set<String> activeIds;
   final List<Player> available;
+  final Future<bool> Function(String name)? beforeAdd;
 
   const _AddPlayerSheet({
     required this.playerService,
     required this.activeIds,
     required this.available,
+    required this.beforeAdd,
   });
 
   @override
@@ -280,6 +411,22 @@ class _AddPlayerSheetState extends State<_AddPlayerSheet> {
     super.dispose();
   }
 
+  Future<void> _pick(Player player) async {
+    if (_saving) return;
+    _saving = true;
+    await _finish(player.name, () async => player);
+  }
+
+  Future<void> _finish(String name, Future<Player> Function() load) async {
+    final add = await widget.beforeAdd?.call(name) ?? true;
+    if (!add || !mounted) {
+      _saving = false;
+      return;
+    }
+    final player = await load();
+    if (mounted) Navigator.of(context).pop(player);
+  }
+
   Future<void> _submit() async {
     final name = _name.text.trim();
     if (name.isEmpty || _saving) return;
@@ -297,9 +444,12 @@ class _AddPlayerSheetState extends State<_AddPlayerSheet> {
       }
       return;
     }
-    final player =
-        existing ?? (await widget.playerService.addPlayer(current, name)).last;
-    if (mounted) Navigator.of(context).pop(player);
+    await _finish(
+      existing?.name ?? name,
+      () async =>
+          existing ??
+          (await widget.playerService.addPlayer(current, name)).last,
+    );
   }
 
   @override
@@ -311,7 +461,7 @@ class _AddPlayerSheetState extends State<_AddPlayerSheet> {
         for (final player in widget.available)
           TextButton(
             key: ValueKey('add-${player.id}'),
-            onPressed: () => Navigator.of(context).pop(player),
+            onPressed: () => _pick(player),
             style: TextButton.styleFrom(
               foregroundColor: sheetInk,
               minimumSize: const Size.fromHeight(50),

@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:rummy_tracker/game_flow/late_join.dart';
+
 /// The best or worst single round and who had it; [round] is set when it
 /// happened only once.
 typedef RoundMoment = ({int score, List<String> ids, int? round});
@@ -35,19 +37,26 @@ RoundMoment? worstRound(List<String> ids, List<Map<String, int>> rounds) =>
     _extreme(ids, rounds, math.max);
 
 /// The round after which a winner led, alone or shared, to the end; with a
-/// shared win, those who held on longest.
+/// shared win, those who held on longest. Nobody leads before they joined.
 ({List<String> ids, int round})? tookTheLead(
   List<String> ids,
-  List<Map<String, int>> rounds,
-) {
-  final totals = {for (final id in ids) id: 0};
+  List<Map<String, int>> rounds, [
+  Map<String, LateJoin> joins = const {},
+]) {
+  final totals = {for (final id in ids) id: joins[id]?.points ?? 0};
   final since = <String, int>{};
   for (final (index, round) in rounds.indexed) {
     for (final id in ids) {
       totals[id] = totals[id]! + (round[id] ?? 0);
     }
-    final lowest = totals.values.reduce(math.min);
-    for (final id in ids) {
+    final playing = [
+      for (final id in ids)
+        if ((joins[id]?.after ?? 0) <= index) id,
+    ];
+    // Everyone from the early rounds can have left since.
+    if (playing.isEmpty) continue;
+    final lowest = playing.map((id) => totals[id]!).reduce(math.min);
+    for (final id in playing) {
       if (totals[id] == lowest) {
         since.putIfAbsent(id, () => index + 1);
       } else {

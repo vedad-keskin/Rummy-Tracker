@@ -14,7 +14,7 @@ A Flutter mobile app for tracking scores and all-time win rankings across Rummy 
 - **Player management** — Add, rename, and delete players from a persistent roster
 - **All-time rankings** — A podium of career wins and win rates; every player tied for the lowest final total receives one full win
 - **Past games and records** — Every finished game keeps its full score sheet, and the lowest total, longest winning streak, most Rummy rounds and longest game are worked out from them
-- **Dynamic game editing** — Tap any past score to correct it, and add or remove players mid-game from the Players button
+- **Dynamic game editing** — Tap any past score to correct it, and add or remove players mid-game from the Players button; you choose the points a late joiner starts with
 - **Bilingual UI** — Full English and Bosnian language support, switchable at any time
 - **Animated UI** — Splash screen, card suit animations, score transitions, and screen change effects throughout
 
@@ -78,6 +78,7 @@ lib/
 │   ├── phase_two_tracking.dart        # Live score tracking
 │   ├── tracking/                      # Score sheet, keypad, and bottom sheets
 │   ├── phase_three_win.dart           # Winner card and analytics
+│   ├── late_join.dart                 # Starting points of players who join mid-game
 │   ├── score_chart.dart               # Totals by round
 │   ├── game_analytics.dart            # Chart and key moments of a finished game
 │   └── game_moments.dart              # Best and worst round, lead

@@ -111,7 +111,7 @@ const Map<String, String> enTranslations = {
   'sheet_total': 'Total {before} → {after}',
   'sheet_was': 'Was {score}',
   'sheet_players': 'Players',
-  'sheet_players_hint': 'New players join with 0 points for earlier rounds.',
+  'sheet_players_hint': 'You choose how many points a new player starts with.',
   'sheet_players_min':
       'A game needs at least 2 players, so nobody can be removed now.',
   'sheet_remove': 'Remove',
@@ -119,6 +119,10 @@ const Map<String, String> enTranslations = {
   'sheet_remove_message':
       'Their column and all their scores will be deleted from this game.',
   'sheet_add_player': 'Add player',
+  'sheet_start': 'Start',
+  'sheet_start_title': 'Starting points for {name}',
+  'sheet_start_message':
+      'The lowest total leads. Totals now go from {low} to {high}.',
   'sheet_new_name': 'New player name',
   'sheet_add': 'Add',
   'sheet_done': 'Done',
@@ -178,7 +182,7 @@ const Map<String, String> enTranslations = {
   'help_fix': 'Fix a mistake',
   'help_fix_text': 'Tap any old score, type the right one and save it. The totals follow.',
   'help_players': 'Add or remove players',
-  'help_players_text': 'Someone joins or leaves? Use the button in the top right corner. New players start with 0 points for earlier rounds, and at least 2 players must stay.',
+  'help_players_text': 'Someone joins or leaves? Use the button in the top right corner. You choose how many points a new player starts with, and at least 2 players must stay.',
   'help_finish': 'Finish the game',
   'help_finish_text': 'Tap "Finish". The lowest total wins the game and gets one win in the ranking. Equal totals share the win. The ranking also keeps the score sheet of every finished game.',
   'help_pause': 'Take a break',

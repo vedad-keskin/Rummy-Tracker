@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:rummy_tracker/game_flow/late_join.dart';
 import 'package:rummy_tracker/game_flow/score_rank.dart';
 import 'package:rummy_tracker/offline_db/local_writes.dart';
 import 'package:rummy_tracker/offline_db/player_service.dart';
@@ -11,6 +12,7 @@ class PlayedGame {
     required this.finishedAt,
     required this.players,
     required this.rounds,
+    this.joins = const {},
   });
 
   final DateTime finishedAt;
@@ -19,9 +21,15 @@ class PlayedGame {
   final List<Player> players;
   final List<Map<String, int>> rounds;
 
+  /// Players who came into the running game, by id.
+  final Map<String, LateJoin> joins;
+
   late final Map<String, int> totals = {
     for (final player in players)
-      player.id: rounds.fold(0, (sum, round) => sum + (round[player.id] ?? 0)),
+      player.id: rounds.fold(
+        joins[player.id]?.points ?? 0,
+        (sum, round) => sum + (round[player.id] ?? 0),
+      ),
   };
 
   late final Map<String, int> ranks = {
@@ -41,6 +49,7 @@ class PlayedGame {
       for (final round in rounds)
         {for (final player in players) player.id: round[player.id] ?? 0},
     ],
+    if (joins.isNotEmpty) 'joins': lateJoinsToJson(joins),
   };
 
   factory PlayedGame.fromJson(Map<String, dynamic> json) => PlayedGame(
@@ -53,6 +62,7 @@ class PlayedGame {
       for (final round in json['rounds'] as List)
         Map<String, int>.from(round as Map),
     ],
+    joins: lateJoinsFromJson(json['joins']),
   );
 }
 

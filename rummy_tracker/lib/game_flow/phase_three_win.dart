@@ -7,6 +7,7 @@ import 'package:rummy_tracker/components/card_artwork.dart';
 import 'package:rummy_tracker/components/card_spin_route.dart';
 import 'package:rummy_tracker/components/player_cards.dart';
 import 'package:rummy_tracker/game_flow/game_analytics.dart';
+import 'package:rummy_tracker/game_flow/late_join.dart';
 import 'package:rummy_tracker/game_flow/phase_one_selection.dart';
 import 'package:rummy_tracker/game_flow/score_format.dart';
 import 'package:rummy_tracker/game_flow/score_rank.dart';
@@ -23,10 +24,14 @@ class PhaseThreeWinScreen extends StatefulWidget {
   /// Per-round scores, used for the analytics.
   final List<Map<String, int>> rounds;
 
+  /// Players who came into the running game, by id.
+  final Map<String, LateJoin> joins;
+
   const PhaseThreeWinScreen({
     super.key,
     required this.rankings,
     this.rounds = const [],
+    this.joins = const {},
   });
 
   @override
@@ -295,6 +300,7 @@ class _PhaseThreeWinScreenState extends State<PhaseThreeWinScreen>
                     GameAnalytics(
                       players: [for (final e in widget.rankings) e.key],
                       rounds: widget.rounds,
+                      joins: widget.joins,
                     ),
                   )
                 : CardBack(size: size),
