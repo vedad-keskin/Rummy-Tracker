@@ -138,7 +138,7 @@ class CardSpinRoute<T> extends PageRouteBuilder<T> {
                       child: FittedBox(
                         fit: BoxFit.fill,
                         child: showsBack
-                            ? _CardBack(size: start.size)
+                            ? CardBack(size: start.size)
                             : card(context, start.width),
                       ),
                     ),
@@ -165,14 +165,15 @@ class CardSpinRoute<T> extends PageRouteBuilder<T> {
 }
 
 /// Navy with a printed frame, like a player who is not dealt in.
-class _CardBack extends StatelessWidget {
-  const _CardBack({required this.size});
+class CardBack extends StatelessWidget {
+  const CardBack({super.key, required this.size});
 
   final Size size;
 
   @override
   Widget build(BuildContext context) {
-    final unit = size.width / 182;
+    // Fits any shape; a menu card is 182 by 264.
+    final unit = math.min(size.width / 182, size.height / 264);
     return Container(
       width: size.width,
       height: size.height,

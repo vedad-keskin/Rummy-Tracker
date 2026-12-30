@@ -8,11 +8,6 @@ void main() {
   ) async {
     Widget screen(double? value, {bool show = true, bool reduced = false}) =>
         MaterialApp(
-          theme: ThemeData(
-            textTheme: const TextTheme(
-              bodySmall: TextStyle(fontFamily: 'serif'),
-            ),
-          ),
           home: Scaffold(
             body: MediaQuery(
               data: MediaQueryData(disableAnimations: reduced),
@@ -53,7 +48,7 @@ void main() {
     expect(fill(), .3);
     final progressText = tester.widget<Text>(find.text('30%'));
     expect(progressText.textAlign, TextAlign.center);
-    expect(progressText.style!.fontFamily, 'serif');
+    expect(progressText.style!.fontFamily, 'ZillaSlab');
     expect(progressText.style!.decoration, TextDecoration.none);
     expect(
       tester.getCenter(find.text('30%')).dx,

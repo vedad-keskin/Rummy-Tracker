@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/offline_db/local_writes.dart';
 
@@ -306,68 +307,47 @@ class _PlayUpdateHostState extends State<PlayUpdateHost>
       _Stage.installFailed => 'update_install_failed_detail',
       _Stage.saveFailed => 'update_save_failed_detail',
     });
-    const radius = BorderRadius.all(Radius.circular(24));
-    const actionTextStyle = TextStyle(
-      fontFamily: 'Roboto',
-      fontSize: 12,
-      fontWeight: FontWeight.w600,
-      decoration: TextDecoration.none,
-    );
+    final ready = _stage == _Stage.ready;
+    const radius = BorderRadius.all(Radius.circular(10));
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         borderRadius: radius,
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
-            blurRadius: 40,
-            spreadRadius: -10,
-          ),
+          BoxShadow(color: Color(0xB3000F19), blurRadius: 28, spreadRadius: 2),
         ],
       ),
       child: Material(
         key: const ValueKey('play-update-card'),
-        color: const Color(0xFF173A48),
-        surfaceTintColor: Colors.transparent,
-        textStyle: Theme.of(
-          context,
-        ).textTheme.bodyMedium!.copyWith(decoration: TextDecoration.none),
-        shape: RoundedRectangleBorder(
+        color: sheetPaper,
+        // The card lies above the pages, so it brings its own text style.
+        textStyle: sheetText(17).copyWith(decoration: TextDecoration.none),
+        // The menu's cards behind it are the same paper.
+        shape: const RoundedRectangleBorder(
           borderRadius: radius,
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+          side: BorderSide(color: sheetInk, width: 3),
         ),
         clipBehavior: Clip.antiAlias,
         child: Builder(
           builder: (context) {
             final content = Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     children: [
-                      Icon(
-                        failed
-                            ? Icons.refresh_rounded
-                            : Icons.system_update_rounded,
-                        color: failed
-                            ? Colors.redAccent
-                            : const Color(0xFF30E8BF),
-                      ),
-                      const SizedBox(width: 10),
                       Expanded(
                         child: Semantics(
                           header: true,
                           liveRegion: true,
                           child: Text(
                             title,
-                            style: Theme.of(context).textTheme.bodyMedium!
-                                .copyWith(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  decoration: TextDecoration.none,
-                                ),
+                            style: sheetText(
+                              24,
+                              color: failed ? sheetRedInk : sheetInk,
+                              height: 1.1,
+                            ),
                           ),
                         ),
                       ),
@@ -377,38 +357,34 @@ class _PlayUpdateHostState extends State<PlayUpdateHost>
                           onPressed: () => setState(() => _hidden = true),
                           icon: const Icon(
                             Icons.close_rounded,
-                            color: Colors.white70,
+                            color: sheetInk,
                           ),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  if (!downloading && !(_stage == _Stage.ready))
+                  if (!downloading) ...[
+                    const SizedBox(height: 6),
                     Text(
                       detail,
-                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                        color: Colors.white70,
-                        decoration: TextDecoration.none,
-                        height: 1.5,
+                      style: sheetText(
+                        17,
+                        weight: FontWeight.w500,
+                        height: 1.35,
                       ),
                     ),
-                  if (downloading || installing || _stage == _Stage.ready) ...[
-                    const SizedBox(height: 6),
+                  ],
+                  if (downloading || installing) ...[
+                    SizedBox(height: downloading ? 4 : 12),
                     UpdateProgress(
                       key: const ValueKey('play-update-progress'),
-                      value: _stage == _Stage.ready
-                          ? 1
-                          : installing
-                          ? null
-                          : _progress,
-                      color: const Color(0xFF30E8BF),
-                      backgroundColor: Colors.white12,
+                      value: installing ? null : _progress,
+                      color: sheetRed,
+                      backgroundColor: sheetInk.withValues(alpha: 0.16),
                       label: title,
-                      pixel: false,
                     ),
                   ],
-                  if (!downloading && !installing) ...[
-                    const SizedBox(height: 6),
+                  if (ready || failed) ...[
+                    const SizedBox(height: 14),
                     TweenAnimationBuilder<double>(
                       key: const ValueKey('play-update-actions'),
                       tween: Tween(begin: 0, end: 1),
@@ -426,51 +402,7 @@ class _PlayUpdateHostState extends State<PlayUpdateHost>
                           ),
                         ),
                       ),
-                      child: OverflowBar(
-                        alignment: MainAxisAlignment.end,
-                        spacing: 8,
-                        overflowSpacing: 8,
-                        children: [
-                          TextButton(
-                            onPressed: () => setState(() => _hidden = true),
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.white70,
-                              minimumSize: const Size(48, 48),
-                              textStyle: actionTextStyle,
-                            ),
-                            child: Text(tr('update_later')),
-                          ),
-                          FilledButton.icon(
-                            onPressed: () => unawaited(
-                              _stage == _Stage.downloadFailed
-                                  ? _check(userInitiated: true)
-                                  : _install(),
-                            ),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF30E8BF),
-                              foregroundColor: Colors.black,
-                              minimumSize: const Size(48, 48),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              textStyle: actionTextStyle,
-                            ),
-                            icon: Icon(
-                              _stage == _Stage.downloadFailed
-                                  ? Icons.refresh
-                                  : Icons.restart_alt,
-                            ),
-                            label: Text(
-                              tr(
-                                _stage == _Stage.downloadFailed ||
-                                        _stage == _Stage.saveFailed
-                                    ? 'update_retry'
-                                    : 'update_restart',
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      child: _actions(context, tr),
                     ),
                   ],
                 ],
@@ -489,5 +421,47 @@ class _PlayUpdateHostState extends State<PlayUpdateHost>
         ),
       ),
     );
+  }
+
+  Widget _actions(BuildContext context, String Function(String) tr) {
+    Widget label(String key) =>
+        FittedBox(fit: BoxFit.scaleDown, child: Text(tr(key)));
+    final later = TextButton(
+      onPressed: () => setState(() => _hidden = true),
+      style: TextButton.styleFrom(
+        foregroundColor: sheetInk,
+        minimumSize: const Size(48, 52),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        textStyle: sheetText(19),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      child: label('update_later'),
+    );
+    final go = ElevatedButton(
+      onPressed: () => unawaited(
+        _stage == _Stage.downloadFailed
+            ? _check(userInitiated: true)
+            : _install(),
+      ),
+      style: sheetButton(background: sheetRed, height: 52, fontSize: 19),
+      child: label(
+        _stage == _Stage.downloadFailed || _stage == _Stage.saveFailed
+            ? 'update_retry'
+            : 'update_restart',
+      ),
+    );
+    // Large text needs the whole width for each button.
+    return MediaQuery.textScalerOf(context).scale(1) > 1.3
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [go, const SizedBox(height: 4), later],
+          )
+        : Row(
+            children: [
+              later,
+              const SizedBox(width: 10),
+              Expanded(child: go),
+            ],
+          );
   }
 }

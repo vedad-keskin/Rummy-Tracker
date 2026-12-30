@@ -7,7 +7,8 @@ const Map<String, String> enTranslations = {
   'update_install_failed': 'Could not install update',
   'update_save_failed': 'Could not save your scores',
   'update_downloading_detail': 'The update downloads in the background.',
-  'update_ready_detail': 'Restart Rummy Tracker to finish updating.',
+  'update_ready_detail':
+      'Restart Rummy Tracker to finish updating. Your scores are saved.',
   'update_installing_detail': 'Saving your scores and finishing the update.',
   'update_download_failed_detail': 'Check your connection and try again.',
   'update_install_failed_detail': 'Try restarting the app again.',
@@ -45,8 +46,6 @@ const Map<String, String> enTranslations = {
   'win_count_many': '{n} wins',
 
   // Players Screen
-  'next': 'NEXT',
-  'back': 'BACK',
   'players_card_hint': 'Turns the card to change the name or delete',
   'players_rename': 'Change name',
   'players_save_name': 'Save name',
@@ -135,39 +134,42 @@ const Map<String, String> enTranslations = {
   'finish_save_failed': 'Could not save the result. Retry to finish the game.',
 
   // Win Screen
-  'winner': 'WINNER',
-  'winners': 'WINNERS',
-  'play_again': 'PLAY AGAIN',
-  'score_progress': 'SCORE PROGRESS',
-  'round': 'ROUND',
-  'return_home': 'RETURN HOME',
+  'win_one': '{names} wins',
+  'win_shared': '{names} win',
+  'win_score': 'with {score} points',
+  'win_score_shared': 'Shared win with\u00A0{score}\u00A0points',
+  'win_analytics': 'Analytics',
+  'win_show': 'Show the winner',
+  'win_chart': 'Totals by round',
+  'win_best': 'Best round',
+  'win_worst': 'Worst round',
+  'win_lead': 'Took the lead',
+  'win_margin': 'Winning margin',
+  'play_again': 'Play again',
+  'return_home': 'Home',
 
   // Team Credits
   'project_lead': 'PROJECT LEAD',
   'close': 'CLOSE',
 
   // How to Play
-  'rules_title': 'HOW TO PLAY',
-  'rules_content':
-      '1. Getting Started\n\n'
-      'Add players in the Players section, or tap a card there to change the name or delete the player. You need at least 2 players to start a game.\n\n'
-      '2. Starting a Game\n\n'
-      'Tap "Play", then tap the cards of at least 2 players to turn them over. "New player" adds someone to the list. Tap the "Start" button to begin tracking scores.\n\n'
-      '3. Scoring System\n\n'
-      'Points are tracked in rounds. Lower scores are better - the player with the lowest total score wins!\n\n'
-      'Scoring Values:\n'
-      '- Regular Win: -40 points\n'
-      '- Going Out (Hand): -140 points\n'
-      '- Rummy Win: -500 points\n\n'
-      'You can also type any other positive or negative score on the keypad.\n\n'
-      '4. Adding Rounds\n\n'
-      'Tap "Write round" or the empty line under the last round. Players are scored from left to right: tap Win, Hand or Rummy for the winner and type the points for everyone else (+/− switches the sign). "Next" moves to the next player and "Save round" finishes the round. Tap any box in the round to jump to it.\n\n'
-      '5. Tracking Progress\n\n'
-      'Every player has a column with their place and total on top, and every round is one line. The yellow column is in the lead (lowest total); equal totals share a place (1st, 1st, 3rd). Tap any past score to correct it.\n\n'
-      '6. Finishing the Game\n\n'
-      'When ready, tap "Finish". Every player with the lowest total score shares the win and receives one full career win in the Ranking section, which also keeps every finished game with its score sheet.\n\n'
-      '7. Adding and Removing Players\n\n'
-      'Tap the player button in the top right corner to add or remove players during a game. At least 2 players must remain in the game.\n\n'
-      '8. Game State\n\n'
-      'Your game progress is automatically saved. If you exit and return, you can resume from where you left off by tapping "Continue round" in the menu.',
+  'rules_title': 'How to play',
+  'help_pick': 'Pick the players',
+  'help_pick_text': 'Tap Play, then tap the cards of everyone who is playing. You need at least 2 players, and "New player" adds someone new.',
+  'help_write': 'Write each round',
+  'help_write_text': 'Tap "Write round" and go from left to right. Type the points each player is left with. "Next" goes to the next player and "Save round" ends the round.',
+  'help_win': 'Mark the winner',
+  'help_win_text': 'Whoever wins the round gets one of these instead. When it is their turn, tap Win, Hand or Rummy.',
+  'help_lead': 'Lowest total leads',
+  'help_lead_text': 'Places and totals are at the top of the sheet. The yellow column is in front, and equal totals share a place.',
+  'help_fix': 'Fix a mistake',
+  'help_fix_text': 'Tap any old score, type the right one and save it. The totals follow.',
+  'help_players': 'Add or remove players',
+  'help_players_text': 'Someone joins or leaves? Use the button in the top right corner. New players start with 0 points for earlier rounds, and at least 2 players must stay.',
+  'help_finish': 'Finish the game',
+  'help_finish_text': 'Tap "Finish". The lowest total wins the game and gets one win in the ranking. Equal totals share the win. The ranking also keeps the score sheet of every finished game.',
+  'help_pause': 'Take a break',
+  'help_pause_text': 'The game saves itself. Close the app whenever you like, then tap "Continue round" in the menu.',
+  'help_count': '{n} of {total}',
+  'help_done': 'Got it',
 };

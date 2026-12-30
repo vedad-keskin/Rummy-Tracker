@@ -1,20 +1,27 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:rummy_tracker/background.dart';
-import 'package:rummy_tracker/components/rank_style.dart';
+import 'package:rummy_tracker/components/card_artwork.dart';
+import 'package:rummy_tracker/components/card_spin_route.dart';
+import 'package:rummy_tracker/components/player_cards.dart';
+import 'package:rummy_tracker/game_flow/game_moments.dart';
 import 'package:rummy_tracker/game_flow/phase_one_selection.dart';
 import 'package:rummy_tracker/game_flow/score_chart.dart';
 import 'package:rummy_tracker/game_flow/score_format.dart';
 import 'package:rummy_tracker/game_flow/score_rank.dart';
+import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
 import 'package:rummy_tracker/layouts/main_layout.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/offline_db/player_service.dart';
 
+/// The winner on a playing card, with the story of the game on its back.
 class PhaseThreeWinScreen extends StatefulWidget {
   /// Players with final totals, best (lowest) first.
   final List<MapEntry<Player, int>> rankings;
 
-  /// Per-round scores, used for the progression chart.
+  /// Per-round scores, used for the analytics.
   final List<Map<String, int>> rounds;
 
   const PhaseThreeWinScreen({
@@ -29,24 +36,63 @@ class PhaseThreeWinScreen extends StatefulWidget {
 
 class _PhaseThreeWinScreenState extends State<PhaseThreeWinScreen>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _intro = AnimationController(
-    duration: const Duration(milliseconds: 2200),
+  /// The card is dealt face down and then turned over.
+  late final AnimationController _deal = AnimationController(
+    duration: const Duration(milliseconds: 750),
     vsync: this,
-  )..forward();
+  );
+  late final _slide = CurvedAnimation(
+    parent: _deal,
+    curve: const Interval(0, 0.7, curve: Curves.easeOutCubic),
+  );
 
-  Animation<double> _phase(double begin, double end, [Curve? curve]) =>
-      CurvedAnimation(
-        parent: _intro,
-        curve: Interval(begin, end, curve: curve ?? Curves.easeOutCubic),
-      );
+  late final List<int> _ranks = [
+    for (final entry in widget.rankings)
+      scoreRank([for (final e in widget.rankings) e.value], entry.value),
+  ];
+  late final int _winnerCount = _ranks.where((rank) => rank == 1).length;
 
-  late final _glow = _phase(0, 0.6);
-  late final _chartReveal = _phase(0.45, 0.95, Curves.easeInOutCubic);
+  /// Roster places, for the suits the players have on the other pages.
+  Map<String, int> _places = const {};
+  bool _revealed = false;
+  bool _analytics = false;
+
+  /// Until the first look, the card has its printed back.
+  bool _analyticsSeen = false;
   bool _leaving = false;
 
   @override
+  void initState() {
+    super.initState();
+    _deal.addStatusListener((status) {
+      if (status.isCompleted) setState(() => _revealed = true);
+    });
+    PlayerService().loadPlayers().then((players) {
+      if (!mounted) return;
+      setState(
+        () => _places = {
+          for (final (index, player) in players.indexed) player.id: index,
+        },
+      );
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_deal.isCompleted || _deal.isAnimating) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _deal.value = 1;
+      _revealed = true;
+    } else {
+      _deal.forward();
+    }
+  }
+
+  @override
   void dispose() {
-    _intro.dispose();
+    _slide.dispose();
+    _deal.dispose();
     super.dispose();
   }
 
@@ -91,12 +137,8 @@ class _PhaseThreeWinScreenState extends State<PhaseThreeWinScreen>
   @override
   Widget build(BuildContext context) {
     final language = context.watch<LanguageService>();
-    final scores = [for (final entry in widget.rankings) entry.value];
-    final ranks = [for (final score in scores) scoreRank(scores, score)];
-    final winnerCount = ranks.where((rank) => rank == 1).length;
-
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: sheetInk,
       body: Stack(
         children: [
           Positioned.fill(
@@ -104,448 +146,493 @@ class _PhaseThreeWinScreenState extends State<PhaseThreeWinScreen>
               context.watch<BackgroundService>().assetPath,
               fit: BoxFit.cover,
               gaplessPlayback: true,
-            ),
-          ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.7),
-                    Colors.black.withValues(alpha: 0.9),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // Golden glow behind the podium.
-          Positioned.fill(
-            child: AnimatedBuilder(
-              animation: _glow,
-              builder: (context, _) => DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0, -0.55),
-                    radius: 0.9 * _glow.value,
-                    colors: [
-                      gold.withValues(alpha: 0.18 * _glow.value),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
+              excludeFromSemantics: true,
             ),
           ),
           SafeArea(
-            child: Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        AnimatedEntry(
-                          child: _Header(
-                            label: language.translate(
-                              winnerCount == 1 ? 'winner' : 'winners',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        _Podium(
-                          entries: widget.rankings.take(3).toList(),
-                          ranks: ranks.take(3).toList(),
-                          intro: _intro,
-                        ),
-                        if (widget.rounds.isNotEmpty) ...[
-                          const SizedBox(height: 16),
-                          AnimatedEntry(
-                            delay: 700,
-                            child: ScoreChart(
-                              players: [
-                                for (final entry in widget.rankings) entry.key,
-                              ],
-                              rounds: widget.rounds,
-                              reveal: _chartReveal,
-                            ),
-                          ),
-                        ],
-                        for (var i = 3; i < widget.rankings.length; i++)
-                          AnimatedEntry(
-                            delay: 900 + (i - 3) * 80,
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: _StandingRow(
-                                player: widget.rankings[i].key,
-                                score: widget.rankings[i].value,
-                                rank: ranks[i],
-                              ),
-                            ),
-                          ),
+            child: LayoutBuilder(
+              builder: (context, box) =>
+                  box.maxWidth >= 560 && box.maxHeight < 600
+                  ? _landscape(language, box)
+                  : _portrait(language, box),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _portrait(LanguageService language, BoxConstraints box) => Column(
+    children: [
+      Expanded(
+        child: LayoutBuilder(
+          builder: (context, area) {
+            final others = widget.rankings.length - _winnerCount;
+            // As tall as the page allows without scrolling, within reason.
+            final height = (area.maxHeight - 90 - 54 * others).clamp(
+              380.0,
+              470.0,
+            );
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: area.maxHeight - 16),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _card(
+                      language,
+                      Size(math.min(340, area.maxWidth - 24), height),
+                    ),
+                    const SizedBox(height: 14),
+                    _afterReveal([
+                      if (widget.rounds.isNotEmpty) ...[
+                        _analyticsButton(language),
+                        const SizedBox(height: 14),
                       ],
+                      _others(language),
+                    ]),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 600),
+        child: _actions(language),
+      ),
+    ],
+  );
+
+  /// The card beside everything else.
+  Widget _landscape(LanguageService language, BoxConstraints box) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 960),
+      child: Row(
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+              child: LayoutBuilder(
+                builder: (context, area) => Center(
+                  child: _card(
+                    language,
+                    Size(
+                      math.min(420, area.maxWidth),
+                      math.min(440, area.maxHeight),
                     ),
                   ),
                 ),
-                AnimatedEntry(
-                  delay: 1000,
-                  child: _ActionBar(
-                    onPlayAgain: () => _leave(playAgain: true),
-                    onHome: () => _leave(playAgain: false),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              children: [
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                      child: _afterReveal([
+                        _others(language),
+                        if (widget.rounds.isNotEmpty) ...[
+                          const SizedBox(height: 14),
+                          _analyticsButton(language),
+                        ],
+                      ]),
+                    ),
                   ),
                 ),
+                _actions(language),
               ],
             ),
           ),
         ],
       ),
+    ),
+  );
+
+  Widget _afterReveal(List<Widget> children) => AnimatedOpacity(
+    opacity: _revealed ? 1 : 0,
+    duration: const Duration(milliseconds: 400),
+    child: Column(children: children),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Card
+
+  Widget _card(LanguageService language, Size size) {
+    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
+    Widget paper(String key, Widget child) => Container(
+      key: ValueKey(key),
+      decoration: BoxDecoration(
+        color: sheetPaper,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x8C000F19),
+            offset: Offset(0, 14),
+            blurRadius: 34,
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+    return AnimatedBuilder(
+      animation: _slide,
+      builder: (context, card) => Transform.translate(
+        offset: Offset(0, 90 * (1 - _slide.value)),
+        child: Transform.rotate(
+          angle: -0.14 * (1 - _slide.value),
+          child: Opacity(opacity: _slide.value, child: card),
+        ),
+      ),
+      child: SizedBox.fromSize(
+        size: size,
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: scaler),
+          child: TurningCard(
+            faceUp: _revealed && !_analytics,
+            front: paper('win-front', _front(language, size, scaler)),
+            back: _analyticsSeen
+                ? paper('win-analytics', _back(language))
+                : CardBack(size: size),
+          ),
+        ),
+      ),
     );
   }
-}
 
-class _Header extends StatelessWidget {
-  final String label;
-
-  const _Header({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+  Widget _front(LanguageService language, Size size, TextScaler scaler) {
+    final winners = [
+      for (final entry in widget.rankings.take(_winnerCount)) entry.key,
+    ];
+    final suits = [
+      for (final (index, player) in winners.indexed)
+        playerSuit(_places[player.id] ?? index),
+    ];
+    Color color(int suit) => suit == 0 || suit == 3 ? sheetRed : sheetInk;
+    final corner = ExcludeSemantics(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('1', style: sheetText(36, color: color(suits.first), height: 1)),
+          const SizedBox(height: 2),
+          CustomPaint(
+            size: const Size.square(24),
+            painter: SuitPainter(suits.first, color(suits.first)),
+          ),
+        ],
+      ),
+    );
+    final shared = winners.length > 1;
+    final headline = language
+        .translate(shared ? 'win_shared' : 'win_one')
+        .replaceAll(
+          '{names}',
+          language.joinNames([for (final winner in winners) winner.name]),
+        );
+    final score = language
+        .translate(shared ? 'win_score_shared' : 'win_score')
+        .replaceAll('{score}', sheetScore(widget.rankings.first.value));
+    final width = size.width - 40;
+    // Small enough for the longest word, so names never break in the middle.
+    final longest = headline
+        .split(' ')
+        .map((word) => word.characters.length)
+        .reduce(math.max);
+    final fontSize = math.min(
+      shared ? 32.0 : 46.0,
+      width / (longest * 0.66) / scaler.scale(1),
+    );
+    return Stack(
       children: [
-        Container(height: 1, width: 28, color: gold.withValues(alpha: 0.4)),
-        const SizedBox(width: 12),
-        const Icon(Icons.emoji_events_rounded, color: gold, size: 22),
-        const SizedBox(width: 10),
-        Flexible(
-          child: Text(
-            label,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: gold,
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 5,
-              fontFamily: 'serif',
+        Positioned(top: 14, left: 16, child: corner),
+        Positioned(
+          right: 16,
+          bottom: 14,
+          child: RotatedBox(quarterTurns: 2, child: corner),
+        ),
+        Positioned.fill(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 34),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        spacing: 12,
+                        children: [
+                          for (final suit in suits)
+                            CustomPaint(
+                              size: Size.square(shared ? 92 : 136),
+                              painter: SuitPainter(suit, color(suit)),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: width,
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          headline,
+                          key: const ValueKey('win-headline'),
+                          textAlign: TextAlign.center,
+                          style: sheetText(fontSize, height: 1.1),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Padding(
+                  // Clear of the corner.
+                  padding: const EdgeInsets.symmetric(horizontal: 34),
+                  child: Text(
+                    score,
+                    textAlign: TextAlign.center,
+                    style: sheetText(19, weight: FontWeight.w500, height: 1.2),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        const SizedBox(width: 12),
-        Container(height: 1, width: 28, color: gold.withValues(alpha: 0.4)),
       ],
     );
   }
-}
 
-/// Top three in podium order (2nd, 1st, 3rd); step height follows rank, so
-/// tied players stand at the same height.
-class _Podium extends StatelessWidget {
-  final List<MapEntry<Player, int>> entries;
-  final List<int> ranks;
-  final Animation<double> intro;
-
-  const _Podium({
-    required this.entries,
-    required this.ranks,
-    required this.intro,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (entries.isEmpty) return const SizedBox.shrink();
-    final order = [if (entries.length > 1) 1, 0, if (entries.length > 2) 2];
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        for (final i in order)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: _PodiumSpot(
-                player: entries[i].key,
-                score: entries[i].value,
-                rank: ranks[i],
-                // Rise lowest step first, the winner last.
-                rise: CurvedAnimation(
-                  parent: intro,
-                  curve: Interval(
-                    0.05 + 0.12 * (2 - i),
-                    0.4 + 0.12 * (2 - i),
-                    curve: Curves.easeOutBack,
+  Widget _back(LanguageService language) {
+    final tr = language.translate;
+    final players = [for (final entry in widget.rankings) entry.key];
+    final names = {for (final player in players) player.id: player.name};
+    final ids = names.keys.toList();
+    Widget moment(String key, String value, [String? who]) => MergeSemantics(
+      child: Container(
+        key: ValueKey(key),
+        constraints: const BoxConstraints(minHeight: 46),
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: sheetInk.withValues(alpha: 0.18)),
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr(key),
+                    style: sheetText(
+                      14,
+                      weight: FontWeight.w600,
+                      color: sheetMuted,
+                      height: 1.2,
+                    ),
                   ),
-                ),
+                  if (who != null)
+                    Text(
+                      who,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: sheetText(17, height: 1.15),
+                    ),
+                ],
               ),
             ),
-          ),
-      ],
-    );
-  }
-}
-
-class _PodiumSpot extends StatelessWidget {
-  final Player player;
-  final int score;
-  final int rank;
-  final Animation<double> rise;
-
-  const _PodiumSpot({
-    required this.player,
-    required this.score,
-    required this.rank,
-    required this.rise,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = rankColor(rank);
-    final isWinner = rank == 1;
-    final stepHeight = switch (rank) {
-      1 => 76.0,
-      2 => 56.0,
-      _ => 42.0,
-    };
-
-    return AnimatedBuilder(
-      animation: rise,
-      builder: (context, child) {
-        final t = rise.value;
-        return Opacity(
-          opacity: t.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, 24 * (1 - t)),
-            child: child,
-          ),
-        );
-      },
-      child: Column(
-        key: ValueKey('result-${player.id}'),
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            player.name.toUpperCase(),
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: isWinner ? gold : Colors.white,
-              fontSize: isWinner ? 16 : 13,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1,
-              fontFamily: 'serif',
-              height: 1.15,
-            ),
-          ),
-          const SizedBox(height: 2),
-          // Huge totals shrink to the podium's width instead of wrapping.
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              formatScore(score),
-              maxLines: 1,
-              style: TextStyle(
-                color: score < 0 ? teal : Colors.white70,
-                fontSize: 16,
-                fontWeight: FontWeight.w900,
-                fontFamily: 'monospace',
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          // Scaled rather than resized, so the layout below never shifts.
-          AnimatedBuilder(
-            animation: rise,
-            builder: (context, child) => Transform(
-              alignment: Alignment.bottomCenter,
-              transform: Matrix4.diagonal3Values(
-                1,
-                rise.value.clamp(0.0, 1.2),
-                1,
-              ),
-              child: child,
-            ),
-            child: Container(
-              height: stepHeight,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    color.withValues(alpha: 0.3),
-                    color.withValues(alpha: 0.04),
-                  ],
-                ),
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(14),
-                ),
-                border: Border.all(color: color.withValues(alpha: 0.4)),
-              ),
-              alignment: const Alignment(0, -0.4),
+            const SizedBox(width: 10),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 120),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  '#$rank',
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    fontFamily: 'monospace',
-                  ),
-                ),
+                child: Text(value, style: sheetText(20, height: 1)),
               ),
             ),
-          ),
+          ],
+        ),
+      ),
+    );
+    Widget round(String key, RoundMoment best) => moment(
+      key,
+      sheetScore(best.score),
+      [
+        language.joinNames([for (final id in best.ids) names[id]!]),
+        if (best.round != null) '${tr('sheet_round_word')} ${best.round}',
+      ].join(', '),
+    );
+    final best = bestRound(ids, widget.rounds);
+    final worst = worstRound(ids, widget.rounds);
+    final lead = tookTheLead(ids, widget.rounds);
+    return SingleChildScrollView(
+      primary: false,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ScoreChart(players: players, rounds: widget.rounds),
+          const SizedBox(height: 10),
+          if (best != null) round('win_best', best),
+          if (worst != null) round('win_worst', worst),
+          if (lead != null)
+            moment(
+              'win_lead',
+              tr('sheet_round').replaceAll('{n}', '${lead.round}'),
+              language.joinNames([for (final id in lead.ids) names[id]!]),
+            ),
+          if (_winnerCount < widget.rankings.length)
+            moment(
+              'win_margin',
+              '${widget.rankings[_winnerCount].value - widget.rankings.first.value}',
+            ),
         ],
       ),
     );
   }
-}
 
-class _StandingRow extends StatelessWidget {
-  final Player player;
-  final int score;
-  final int rank;
+  // ---------------------------------------------------------------------------
+  // Around the card
 
-  const _StandingRow({
-    required this.player,
-    required this.score,
-    required this.rank,
-  });
+  Widget _analyticsButton(LanguageService language) => ElevatedButton.icon(
+    key: const ValueKey('analytics'),
+    onPressed: _revealed
+        ? () => setState(() {
+            _analytics = !_analytics;
+            _analyticsSeen = true;
+          })
+        : null,
+    icon: Icon(
+      _analytics ? Icons.emoji_events_rounded : Icons.show_chart_rounded,
+      size: 22,
+    ),
+    label: Text(language.translate(_analytics ? 'win_show' : 'win_analytics')),
+    style: sheetButton(
+      background: sheetYellow,
+      foreground: sheetInk,
+      height: 48,
+      fontSize: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 22),
+    ).copyWith(shape: const WidgetStatePropertyAll(StadiumBorder())),
+  );
 
-  @override
-  Widget build(BuildContext context) {
+  /// Everyone who did not win.
+  Widget _others(LanguageService language) {
+    if (_winnerCount == widget.rankings.length) return const SizedBox.shrink();
     return Container(
-      key: ValueKey('result-${player.id}'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      constraints: const BoxConstraints(maxWidth: 420),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        color: sheetPaper,
+        borderRadius: BorderRadius.circular(10),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x73001A26),
+            blurRadius: 24,
+            offset: Offset(0, 10),
+          ),
+        ],
       ),
-      child: Row(
+      child: Column(
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.08),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-            ),
-            alignment: Alignment.center,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                '#$rank',
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                  fontFamily: 'monospace',
+          for (var i = _winnerCount; i < widget.rankings.length; i++)
+            MergeSemantics(
+              child: Container(
+                key: ValueKey('result-${widget.rankings[i].key.id}'),
+                constraints: const BoxConstraints(minHeight: 50),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  border: i == _winnerCount
+                      ? null
+                      : Border(
+                          top: BorderSide(
+                            color: sheetInk.withValues(alpha: 0.18),
+                          ),
+                        ),
+                ),
+                child: Row(
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 46),
+                      child: Text(
+                        language.place(_ranks[i]),
+                        style: sheetText(17, weight: FontWeight.w600),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        widget.rankings[i].key.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: sheetText(21, height: 1.1),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // Huge totals shrink instead of wrapping.
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 130),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          sheetScore(widget.rankings[i].value),
+                          style: sheetText(23),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              player.name.toUpperCase(),
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1,
-                fontFamily: 'serif',
-              ),
-            ),
-          ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 140),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                formatScore(score),
-                maxLines: 1,
-                style: TextStyle(
-                  color: score < 0 ? teal : Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                  fontFamily: 'monospace',
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
-}
 
-class _ActionBar extends StatelessWidget {
-  final VoidCallback onPlayAgain;
-  final VoidCallback onHome;
-
-  const _ActionBar({required this.onPlayAgain, required this.onHome});
-
-  @override
-  Widget build(BuildContext context) {
-    final language = context.watch<LanguageService>();
-    Widget label(IconData icon, String key) => FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 20),
-          const SizedBox(width: 8),
-          Text(
-            language.translate(key),
-            style: const TextStyle(
-              fontWeight: FontWeight.w900,
-              letterSpacing: 2,
-              fontSize: 14,
-            ),
-          ),
-        ],
-      ),
-    );
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-    );
-    const padding = EdgeInsets.symmetric(horizontal: 12, vertical: 16);
-
+  Widget _actions(LanguageService language) {
+    Widget label(String key) =>
+        FittedBox(fit: BoxFit.scaleDown, child: Text(language.translate(key)));
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
       child: Row(
         children: [
           Expanded(
-            child: OutlinedButton(
-              onPressed: onPlayAgain,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                backgroundColor: Colors.white.withValues(alpha: 0.06),
-                side: BorderSide(color: Colors.white.withValues(alpha: 0.25)),
-                padding: padding,
-                shape: shape,
-              ),
-              child: label(Icons.replay_rounded, 'play_again'),
+            flex: 5,
+            child: ElevatedButton(
+              key: const ValueKey('play-again'),
+              onPressed: () => _leave(playAgain: true),
+              style: sheetButton(background: sheetRed, height: 58),
+              child: label('play_again'),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
+            flex: 2,
             child: ElevatedButton(
-              onPressed: onHome,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: teal,
-                foregroundColor: Colors.black,
-                padding: padding,
-                shape: shape,
-                elevation: 8,
-                shadowColor: teal.withValues(alpha: 0.5),
+              key: const ValueKey('home'),
+              onPressed: () => _leave(playAgain: false),
+              style: sheetButton(
+                background: sheetInk,
+                height: 58,
+                fontSize: 19,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
               ),
-              child: label(Icons.home_rounded, 'return_home'),
+              child: label('return_home'),
             ),
           ),
         ],

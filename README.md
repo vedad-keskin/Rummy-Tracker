@@ -39,9 +39,10 @@ Rummy uses a **lowest-score-wins** model. Points are negative:
 |---|---|
 | Splash | Animated launch screen with orbiting card suit symbols |
 | Main Menu | Entry point with Play, Players, and Ranking navigation |
+| How to Play | A game in eight picture steps to swipe through |
 | Player Selection | Choose 2+ players from the roster to start a game |
 | Score Tracking | Core game screen — the score sheet, round entry, and game controls |
-| Winner Screen | Celebration screen showing the winner and final session standings |
+| Winner Screen | The winner on a playing card; the Analytics button turns it over to the totals chart and the key moments of the game |
 | Players | Add, edit, and delete the player roster |
 | Ranking | Podium of wins and win rates, records, and past games |
 | Past Game | The score sheet of a finished game, read only |
@@ -68,12 +69,15 @@ lib/
 ├── main.dart                          # App entry, Provider setup
 ├── layouts/
 │   ├── splash_screen.dart             # Animated launch screen
-│   └── main_layout.dart               # Main menu
+│   ├── main_layout.dart               # Main menu
+│   └── how_to_play_screen.dart        # Illustrated steps of a game
 ├── game_flow/
 │   ├── phase_one_selection.dart       # Player selection
 │   ├── phase_two_tracking.dart        # Live score tracking
 │   ├── tracking/                      # Score sheet, keypad, and bottom sheets
-│   └── phase_three_win.dart           # Winner celebration
+│   ├── phase_three_win.dart           # Winner card and analytics
+│   ├── score_chart.dart               # Totals by round
+│   └── game_moments.dart              # Best and worst round, lead
 ├── players_section/
 │   └── players_screen.dart            # Player CRUD
 ├── ranking_section/
@@ -82,7 +86,6 @@ lib/
 │   └── past_game_screen.dart          # Score sheet of a finished game
 ├── components/
 │   ├── how_to_play_button.dart
-│   ├── rules_dialog.dart              # Paginated rules dialog
 │   ├── language_switch.dart           # EN / BS toggle
 │   └── team_credits_dialog.dart       # Easter egg credits
 └── offline_db/
@@ -124,7 +127,7 @@ Android checks for flexible Google Play updates after the splash and on foregrou
 resume at the main menu. Prompts wait until games and dialogs are closed. Automatic
 consent prompts are limited to once per 24 hours per offered version code.
 
-The frosted update card animates in and out, shows download progress, and offers
+The paper update card animates in and out, shows download progress, and offers
 Restart or Later when ready. Restart waits for pending score/player saves and
 retries failed writes before allowing Google Play to install. All copy supports
 English and Bosnian; reduced motion uses a brief fade. Other platforms skip updates.

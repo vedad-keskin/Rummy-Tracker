@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:rummy_tracker/background.dart';
 import 'package:rummy_tracker/game_flow/phase_three_win.dart';
+import 'package:rummy_tracker/game_flow/score_chart.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/offline_db/local_writes.dart';
 import 'package:rummy_tracker/offline_db/player_service.dart';
@@ -52,16 +53,17 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    for (var i = 0; i < 6; i++) {
+    expect(find.text('Player number 0 wins'), findsOneWidget);
+    expect(find.text('with −20 points'), findsOneWidget);
+    for (var i = 1; i < 6; i++) {
       expect(
         find.descendant(
           of: find.byKey(ValueKey('result-$i')),
-          matching: find.text('#${i + 1}'),
+          matching: find.text(['2nd', '3rd', '4th', '5th', '6th'][i - 1]),
         ),
         findsOneWidget,
       );
     }
-    expect(find.text('ROUND 2'), findsOneWidget);
     // Rows show only the total, no second number.
     expect(
       find.descendant(
@@ -70,10 +72,45 @@ void main() {
       ),
       findsNWidgets(3),
     );
-    expect(find.text('+125'), findsNothing);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('PLAY AGAIN'));
+    // The button turns the card over to the analytics and back.
+    final analytics = find.byKey(const ValueKey('analytics'));
+    final back = find.byKey(const ValueKey('win-analytics'));
+    expect(back, findsNothing);
+    Future<void> turn() async {
+      await tester.ensureVisible(analytics);
+      await tester.pumpAndSettle();
+      await tester.tap(analytics);
+      await tester.pumpAndSettle();
+    }
+
+    await turn();
+    expect(back, findsOneWidget);
+    expect(find.text('Totals by round'), findsOneWidget);
+    expect(find.text('Round 2'), findsOneWidget);
+    Finder moment(String key, String text) => find.descendant(
+      of: find.byKey(ValueKey(key)),
+      matching: find.text(text),
+    );
+    expect(moment('win_best', 'Player number 0, round 1'), findsOneWidget);
+    expect(moment('win_best', '−20'), findsOneWidget);
+    expect(moment('win_worst', '55'), findsOneWidget);
+    expect(moment('win_lead', 'Round 1'), findsOneWidget);
+    expect(moment('win_margin', '25'), findsOneWidget);
+    // Touching the chart reads an earlier round.
+    final chart = find.byType(ScoreChart);
+    await tester.ensureVisible(chart);
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getTopLeft(chart) + const Offset(42, 90));
+    await tester.pumpAndSettle();
+    expect(find.text('Round 0'), findsOneWidget);
+    await turn();
+    expect(back, findsNothing);
+    expect(find.text('Player number 0 wins'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('play-again')));
     // Navigation waits for the selection write to land.
     await tester.runAsync(() => LocalWrites.flush());
     await tester.pumpAndSettle();

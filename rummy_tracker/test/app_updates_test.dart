@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
 import 'package:rummy_tracker/layouts/main_layout.dart';
 import 'package:rummy_tracker/main.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
@@ -131,16 +132,15 @@ void main() {
       final rich = tester.widget<RichText>(
         find.descendant(of: find.text(text), matching: find.byType(RichText)),
       );
-      expect(rich.text.style!.fontFamily, 'Roboto');
-      expect(rich.text.style!.color, Colors.white);
+      expect(rich.text.style!.fontFamily, 'ZillaSlab');
+      expect(rich.text.style!.color, sheetInk);
       expect(rich.text.style!.decoration, TextDecoration.none);
-      expect(rich.text.style!.inherit, isFalse);
     }
 
     expectUpdaterStyle('Downloading update…');
     expect(find.text('50%'), findsOneWidget);
     final percentage = tester.widget<Text>(find.text('50%'));
-    expect(percentage.style!.fontFamily, 'Roboto');
+    expect(percentage.style!.fontFamily, 'ZillaSlab');
     expect(percentage.style!.decoration, TextDecoration.none);
     expect(percentage.textAlign, TextAlign.center);
     expect(
@@ -154,7 +154,6 @@ void main() {
       closeTo(0.5, 0.01),
     );
 
-    final progressState = tester.state(find.byType(UpdateProgress));
     final compact = tester.getRect(card);
     await notify('downloaded');
     await tester.pump(const Duration(milliseconds: 100));
@@ -170,9 +169,9 @@ void main() {
     expect(resizing.height, inExclusiveRange(compact.height, expanded.height));
     expect(resizing.bottom, compact.bottom);
     expect(expanded.bottom, compact.bottom);
-    expect(tester.state(find.byType(UpdateProgress)), same(progressState));
     expectUpdaterStyle('Update ready');
-    expect(find.text('100%'), findsOneWidget);
+    expect(find.byType(UpdateProgress), findsNothing);
+    expect(find.textContaining('Your scores are saved'), findsOneWidget);
     TextStyle buttonTextStyle(String label) => tester
         .widget<RichText>(
           find.descendant(

@@ -88,9 +88,6 @@ void main() {
     expect(type('99999999999'.split('')), '9999999999');
     expect(parseScore(type('2147483648'.split(''))), isNull);
     expect(type(['3'], from: '1.5', fresh: false), '153');
-    expect(formatScore(200), '+200');
-    expect(formatScore(-40), '-40');
-    expect(formatScore(0), '0');
   });
 
   test('Sheet scores use a true minus and shorten only huge numbers', () {
@@ -499,14 +496,21 @@ void main() {
           players[i].wins + (scoreRank(scores, scores[i]) == 1 ? 1 : 0),
       ];
       expect((await service.loadPlayers()).map((p) => p.wins), expected);
+      // The winners are on the card, everyone else below it.
+      final headline = find.byKey(const ValueKey('win-headline'));
       for (final player in players) {
+        final place = scoreRank(scores, totals[player.id]!);
         final result = find.byKey(ValueKey('result-${player.id}'));
+        expect(
+          tester.widget<Text>(headline).data!.contains(player.name),
+          place == 1,
+        );
         expect(
           find.descendant(
             of: result,
-            matching: find.text('#${scoreRank(scores, totals[player.id]!)}'),
+            matching: find.text(['1st', '2nd', '3rd'][place - 1]),
           ),
-          findsOneWidget,
+          place == 1 ? findsNothing : findsOneWidget,
         );
       }
       final language = tester
@@ -515,12 +519,12 @@ void main() {
       await language.setLanguage('bs');
       await tester.pumpAndSettle();
       expect(
-        find.text(
+        tester.widget<Text>(headline).data,
+        endsWith(
           scores.where((s) => scoreRank(scores, s) == 1).length == 1
-              ? 'POBJEDNIK'
-              : 'POBJEDNICI',
+              ? ' pobjeđuje'
+              : ' pobjeđuju',
         ),
-        findsOneWidget,
       );
       expect((await service.loadPlayers()).map((p) => p.wins), expected);
       // Read the persisted roster independently, not just its cached Player objects.
@@ -568,14 +572,13 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(
-          find.text(language == 'en' ? 'WINNERS' : 'POBJEDNICI'),
-          findsOneWidget,
-        );
+        final headline = tester
+            .widget<Text>(find.byKey(const ValueKey('win-headline')))
+            .data!;
         for (final entry in rankings) {
-          expect(find.text(entry.key.name.toUpperCase()), findsOneWidget);
+          expect(headline, contains(entry.key.name));
         }
-        expect(find.text('#1'), findsNWidgets(3));
+        expect(headline, endsWith(language == 'en' ? ' win' : ' pobjeđuju'));
         expect(tester.takeException(), isNull);
       }
     }

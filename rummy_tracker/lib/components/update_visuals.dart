@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
 
 /// Update cards overlay the page; idle state uses no space or decoration.
 class UpdateLayout extends StatelessWidget {
@@ -36,7 +37,7 @@ class UpdateLayout extends StatelessWidget {
                 ),
                 child: SafeArea(
                   top: false,
-                  minimum: const EdgeInsets.all(10),
+                  minimum: const EdgeInsets.all(12),
                   child: SingleChildScrollView(
                     child: AnimatedSwitcher(
                       duration: MediaQuery.disableAnimationsOf(context)
@@ -206,13 +207,11 @@ class _UpdateProgressState extends State<UpdateProgress>
                   child: Text(
                     '${(fill * 100).round()}%',
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      inherit: false,
-                      decoration: TextDecoration.none,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white70,
-                    ),
+                    style: sheetText(
+                      15,
+                      weight: FontWeight.w600,
+                      color: sheetMuted,
+                    ).copyWith(decoration: TextDecoration.none),
                   ),
                 ),
               ),

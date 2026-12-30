@@ -1,6 +1,3 @@
-/// Signed score text used on the results screens: `+200`, `-40`, `0`.
-String formatScore(int score) => score > 0 ? '+$score' : '$score';
-
 /// Score text on the sheet: `200`, `−40`, with a true minus sign.
 String sheetScore(int score) => '$score'.replaceFirst('-', '\u2212');
 

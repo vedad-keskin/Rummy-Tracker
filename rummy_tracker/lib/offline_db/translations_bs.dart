@@ -8,7 +8,7 @@ const Map<String, String> bsTranslations = {
   'update_save_failed': 'Bodovi nisu sačuvani',
   'update_downloading_detail': 'Ažuriranje se preuzima u pozadini.',
   'update_ready_detail':
-      'Ponovo pokrenite Rummy Tracker za dovršetak ažuriranja.',
+      'Ponovo pokrenite Rummy Tracker za dovršetak ažuriranja. Bodovi su sačuvani.',
   'update_installing_detail': 'Čuvanje bodova i dovršavanje ažuriranja.',
   'update_download_failed_detail': 'Provjerite vezu i pokušajte ponovo.',
   'update_install_failed_detail': 'Pokušajte ponovo pokrenuti aplikaciju.',
@@ -46,8 +46,6 @@ const Map<String, String> bsTranslations = {
   'win_count_many': '{n} pobjeda',
 
   // Players Screen
-  'next': 'SLJEDEĆE',
-  'back': 'NAZAD',
   'players_card_hint': 'Okreće kartu za promjenu imena ili brisanje',
   'players_rename': 'Promijeni ime',
   'players_save_name': 'Spasi ime',
@@ -137,39 +135,42 @@ const Map<String, String> bsTranslations = {
       'Rezultat nije sačuvan. Pokušajte ponovo da završite igru.',
 
   // Win Screen
-  'winner': 'POBJEDNIK',
-  'winners': 'POBJEDNICI',
-  'play_again': 'IGRAJ PONOVO',
-  'score_progress': 'TOK BODOVA',
-  'round': 'RUNDA',
-  'return_home': 'NAZAD NA POČETAK',
+  'win_one': '{names} pobjeđuje',
+  'win_shared': '{names} pobjeđuju',
+  'win_score': 'sa {score} bodova',
+  'win_score_shared': 'Zajednička pobjeda sa\u00A0{score}\u00A0bodova',
+  'win_analytics': 'Analitika',
+  'win_show': 'Prikaži pobjednika',
+  'win_chart': 'Ukupno po rundama',
+  'win_best': 'Najbolja runda',
+  'win_worst': 'Najgora runda',
+  'win_lead': 'Preuzeto vodstvo',
+  'win_margin': 'Prednost na kraju',
+  'play_again': 'Igraj ponovo',
+  'return_home': 'Početna',
 
   // Team Credits
   'project_lead': 'VODITELJ PROJEKTA',
   'close': 'ZATVORI',
 
   // How to Play
-  'rules_title': 'KAKO SE IGRA',
-  'rules_content':
-      '1. Početak\n\n'
-      'Dodajte igrače u sekciji Igrači, ili tamo dodirnite kartu da promijenite ime ili obrišete igrača. Potrebno je najmanje 2 igrača da biste započeli igru.\n\n'
-      '2. Započinjanje Igre\n\n'
-      'Dodirnite "Igraj", zatim dodirnite karte najmanje 2 igrača da ih okrenete. "Novi igrač" dodaje nekoga na listu. Dodirnite dugme "Započni" da počnete praćenje bodova.\n\n'
-      '3. Sistem Bodovanja\n\n'
-      'Bodovi se prate u rundama. Niži bodovi su bolji - igrač sa najnižim ukupnim bodovima pobjeđuje!\n\n'
-      'Vrijednosti Bodovanja:\n'
-      '- Obična Pobjeda: -40 bodova\n'
-      '- Hand: -140 bodova\n'
-      '- Remi: -500 bodova\n\n'
-      'Također možete upisati bilo koje druge pozitivne ili negativne bodove na tastaturi.\n\n'
-      '4. Dodavanje Rundi\n\n'
-      'Dodirnite "Upiši rundu" ili prazan red ispod posljednje runde. Igrači se boduju slijeva nadesno: za pobjednika dodirnite Pobjeda, Hand ili Remi, a za ostale upišite bodove (+/− mijenja predznak). "Dalje" prelazi na sljedećeg igrača, a "Spasi rundu" završava rundu. Dodirnite bilo koje polje u rundi da pređete na njega.\n\n'
-      '5. Praćenje Napretka\n\n'
-      'Svaki igrač ima kolonu s mjestom i ukupnim bodovima na vrhu, a svaka runda je jedan red. Žuta kolona je u vodstvu (najmanje bodova); jednaki rezultati dijele mjesto (1., 1., 3.). Dodirnite bilo koje ranije bodove da ih ispravite.\n\n'
-      '6. Završavanje Igre\n\n'
-      'Kada ste spremni, dodirnite "Završi". Svi igrači s najnižim ukupnim rezultatom dijele pobjedu i svaki dobija jednu punu pobjedu u sekciji Rang lista, gdje se čuva i svaka završena igra sa svojim listom bodova.\n\n'
-      '7. Dodavanje i Uklanjanje Igrača\n\n'
-      'Dodirnite dugme za igrače u gornjem desnom uglu da dodate ili uklonite igrača tokom igre. Najmanje 2 igrača moraju ostati u igri.\n\n'
-      '8. Stanje Igre\n\n'
-      'Vaš napredak u igri se automatski čuva. Ako izađete i vratite se, možete nastaviti odakle ste stali dodirom na "Nastavi rundu" u meniju.',
+  'rules_title': 'Kako se igra',
+  'help_pick': 'Izaberite igrače',
+  'help_pick_text': 'Dodirnite Igraj, zatim karte svih koji igraju. Potrebna su najmanje 2 igrača, a "Novi igrač" dodaje nekog novog.',
+  'help_write': 'Upišite svaku rundu',
+  'help_write_text': 'Dodirnite "Upiši rundu" i idite slijeva nadesno. Upišite bodove koji su svakom igraču ostali. "Dalje" prelazi na sljedećeg igrača, a "Spasi rundu" završava rundu.',
+  'help_win': 'Označite pobjednika',
+  'help_win_text': 'Ko dobije rundu, umjesto toga dobija jedno od ovoga. Kada dođe na red, dodirnite Pobjeda, Hand ili Remi.',
+  'help_lead': 'Najmanje bodova vodi',
+  'help_lead_text': 'Mjesta i ukupni bodovi su na vrhu lista. Žuta kolona je u vodstvu, a jednaki rezultati dijele mjesto.',
+  'help_fix': 'Ispravite grešku',
+  'help_fix_text': 'Dodirnite bilo koje ranije bodove, upišite tačne i spasite. Ukupni bodovi se mijenjaju s njima.',
+  'help_players': 'Promijenite igrače',
+  'help_players_text': 'Neko dolazi ili odlazi? Koristite dugme u gornjem desnom uglu. Novi igrači počinju sa 0 bodova za ranije runde, a najmanje 2 igrača moraju ostati.',
+  'help_finish': 'Završite igru',
+  'help_finish_text': 'Dodirnite "Završi". Najmanje bodova pobjeđuje i donosi jednu pobjedu na rang listi. Jednaki rezultati dijele pobjedu. Rang lista čuva i list bodova svake završene igre.',
+  'help_pause': 'Napravite pauzu',
+  'help_pause_text': 'Igra se čuva sama. Zatvorite aplikaciju kad god želite, pa u meniju dodirnite "Nastavi rundu" da nastavite.',
+  'help_count': '{n} od {total}',
+  'help_done': 'Razumijem',
 };
