@@ -90,7 +90,7 @@ lib/
 ├── components/
 │   ├── how_to_play_button.dart
 │   ├── language_switch.dart           # EN / BS toggle
-│   └── team_credits_dialog.dart       # Easter egg credits
+│   └── team_credits_dialog.dart       # Easter egg credits on a joker that turns over
 └── offline_db/
     ├── player_service.dart            # Player model + persistence
     ├── game_state_service.dart        # Game state save/restore

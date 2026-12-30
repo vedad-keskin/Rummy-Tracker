@@ -159,8 +159,11 @@ const Map<String, String> enTranslations = {
   'return_home': 'Home',
 
   // Team Credits
-  'project_lead': 'PROJECT LEAD',
-  'close': 'CLOSE',
+  'credits_title': 'Credits',
+  'credits_turn': 'Tap the card to turn it over',
+  'project_lead': 'Project lead',
+  'credits_thanks': 'Thanks for playing',
+  'credits_version': 'Version',
 
   // How to Play
   'rules_title': 'How to play',

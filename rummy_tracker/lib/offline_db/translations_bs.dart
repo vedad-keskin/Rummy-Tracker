@@ -160,8 +160,11 @@ const Map<String, String> bsTranslations = {
   'return_home': 'Početna',
 
   // Team Credits
-  'project_lead': 'VODITELJ PROJEKTA',
-  'close': 'ZATVORI',
+  'credits_title': 'Zasluge',
+  'credits_turn': 'Dodirnite kartu da je okrenete',
+  'project_lead': 'Voditelj projekta',
+  'credits_thanks': 'Hvala što igrate',
+  'credits_version': 'Verzija',
 
   // How to Play
   'rules_title': 'Kako se igra',
