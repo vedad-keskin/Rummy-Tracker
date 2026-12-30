@@ -21,8 +21,12 @@ const Map<String, String> enTranslations = {
   // Main Menu
   'app_title_rummy': 'RUMMY',
   'app_title_tracker': 'TRACKER',
-  'play_now': 'PLAY NOW',
-  'players': 'PLAYERS',
+  'menu_play': 'Play',
+  'menu_continue': 'Continue\nround {n}',
+  'menu_ranking': 'Ranking',
+  'menu_how_to_play': 'How to play',
+  'menu_language': 'Language: English',
+  'players': 'Players',
   'ranking': 'RANKING',
   'about_app': 'About Rummy Tracker',
   'background': 'BACKGROUND',
@@ -33,20 +37,31 @@ const Map<String, String> enTranslations = {
   'background_modern_midnight': 'Modern Midnight',
 
   // Player Selection Screen
-  'select_players': 'SELECT PLAYERS',
-  'selected_min_2': 'SELECTED (MIN. 2)',
+  'select_players': 'Deal the players in',
+  'select_new_player': 'New player',
+  'select_start': 'Start with {n} players',
+  'select_min': 'Pick at least 2 players',
+  'win_count_one': '1 win',
+  'win_count_few': '{n} wins',
+  'win_count_many': '{n} wins',
   'no_players_found': 'NO PLAYERS FOUND',
   'wins': 'WINS',
-  'start_game': 'START GAME',
 
   // Players Screen
-  'enter_name': 'Enter Name',
-  'edit_name': 'EDIT NAME',
-  'enter_new_name': 'ENTER NEW NAME',
   'cancel': 'CANCEL',
-  'save': 'SAVE',
   'next': 'NEXT',
   'back': 'BACK',
+  'players_card_hint': 'Turns the card to change the name or delete',
+  'players_rename': 'Change name',
+  'players_save_name': 'Save name',
+  'players_turn_back': 'Turn back',
+  'players_delete_title': 'Delete {name}?',
+  'players_delete_message': 'This cannot be undone.',
+  'players_delete_wins': '{wins} on the ranking will be deleted too. This cannot be undone.',
+  'players_delete': 'Delete player',
+  'players_keep': 'Keep player',
+  'players_keep_title': 'Keep at least one player',
+  'players_keep_message': 'Add someone else before deleting {name}.',
   'player_already_exists': 'Player already exists!',
 
   // Ranking Screen
@@ -119,13 +134,12 @@ const Map<String, String> enTranslations = {
   'close': 'CLOSE',
 
   // How to Play
-  'how_to_play': 'HOW TO PLAY',
   'rules_title': 'HOW TO PLAY',
   'rules_content':
       '1. Getting Started\n\n'
-      'Add players in the Players section. You need at least 2 players to start a game.\n\n'
+      'Add players in the Players section, or tap a card there to change the name or delete the player. You need at least 2 players to start a game.\n\n'
       '2. Starting a Game\n\n'
-      'Tap "PLAY NOW" and select at least 2 players. Tap "START GAME" to begin tracking scores.\n\n'
+      'Tap "Play", then tap the cards of at least 2 players to turn them over. "New player" adds someone to the list. Tap the "Start" button to begin tracking scores.\n\n'
       '3. Scoring System\n\n'
       'Points are tracked in rounds. Lower scores are better - the player with the lowest total score wins!\n\n'
       'Scoring Values:\n'
@@ -142,5 +156,5 @@ const Map<String, String> enTranslations = {
       '7. Adding and Removing Players\n\n'
       'Tap the player button in the top right corner to add or remove players during a game. At least 2 players must remain in the game.\n\n'
       '8. Game State\n\n'
-      'Your game progress is automatically saved. If you exit and return, you can resume from where you left off by tapping "PLAY NOW" again.',
+      'Your game progress is automatically saved. If you exit and return, you can resume from where you left off by tapping "Continue round" in the menu.',
 };

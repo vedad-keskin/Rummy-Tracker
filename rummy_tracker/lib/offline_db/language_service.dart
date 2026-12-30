@@ -33,4 +33,18 @@ class LanguageService extends ChangeNotifier {
     }
     return enTranslations[key] ?? key;
   }
+
+  /// "1 win", "3 wins"; Bosnian has its own form for 2 to 4.
+  String winCount(int wins) {
+    final few =
+        wins % 10 >= 2 &&
+        wins % 10 <= 4 &&
+        (wins % 100 < 12 || wins % 100 > 14);
+    final key = wins == 1
+        ? 'win_count_one'
+        : few
+        ? 'win_count_few'
+        : 'win_count_many';
+    return translate(key).replaceAll('{n}', '$wins');
+  }
 }

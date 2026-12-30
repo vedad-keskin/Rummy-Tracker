@@ -1,19 +1,27 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:rummy_tracker/background.dart';
-import 'package:rummy_tracker/components/card_artwork.dart';
 import 'package:rummy_tracker/game_flow/phase_one_selection.dart';
 import 'package:rummy_tracker/game_flow/phase_two_tracking.dart';
+import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Finder card(String id) => find.byKey(ValueKey('selection-card-$id'));
+Finder card(String id) => find.byKey(ValueKey('player-$id'));
+final start = find.byKey(const ValueKey('start-game'));
 
-Finder cardFade(String id) =>
-    find.ancestor(of: card(id), matching: find.byType(FadeTransition)).first;
+/// The card shows its paper side.
+bool faceUp(WidgetTester tester, String id) =>
+    tester
+        .widget<Material>(
+          find.descendant(of: card(id), matching: find.byType(Material)),
+        )
+        .color ==
+    sheetPaper;
 
 Future<void> openSelection(WidgetTester tester) async {
   await tester.pumpWidget(
@@ -22,16 +30,24 @@ Future<void> openSelection(WidgetTester tester) async {
         ChangeNotifierProvider(create: (_) => LanguageService()),
         ChangeNotifierProvider(create: (_) => BackgroundService()),
       ],
-      child: MaterialApp(
-        theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
-        home: const PhaseOneScreen(),
-      ),
+      child: const MaterialApp(home: PhaseOneScreen()),
     ),
   );
   await tester.pumpAndSettle();
 }
 
+Future<List<String>?> savedSelection() async =>
+    (await SharedPreferences.getInstance()).getStringList('rummy_selected_ids');
+
 void main() {
+  setUpAll(() async {
+    final font = FontLoader('ZillaSlab');
+    for (final weight in ['Medium', 'SemiBold', 'Bold']) {
+      font.addFont(rootBundle.load('assets/fonts/ZillaSlab-$weight.ttf'));
+    }
+    await font.load();
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues({
       'rummy_players': jsonEncode([
@@ -45,163 +61,152 @@ void main() {
     });
   });
 
-  testWidgets('Cards fade, keep their identity, and preserve selection rules', (
+  // One test for everything that saves: LocalWrites is a static queue.
+  testWidgets('Cards turn over, new players join and the game starts', (
     tester,
   ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 1600);
+    addTearDown(tester.view.reset);
     await openSelection(tester);
-    final paint = tester.widget<CustomPaint>(card('mia'));
-    final suit = (paint.painter! as AcePainter).suit;
-    final rotation = tester
-        .widget<Transform>(
-          find
-              .ancestor(of: card('mia'), matching: find.byType(Transform))
-              .first,
-        )
-        .transform
-        .storage
-        .toList();
-    expect(tester.widget<FadeTransition>(cardFade('mia')).opacity.value, 1);
-    expect(tester.widget<FadeTransition>(cardFade('long')).opacity.value, 0);
-
-    await tester.tap(find.text('Mia'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.text('Start with 2 players'), findsOneWidget);
+    expect(find.text('3 wins'), findsOneWidget);
+    expect(find.text('1 win'), findsOneWidget);
+    expect(faceUp(tester, 'mia'), isTrue);
+    expect(faceUp(tester, 'long'), isFalse);
+    final semantics = tester.ensureSemantics();
     expect(
-      tester.widget<FadeTransition>(cardFade('mia')).opacity.value,
-      allOf(greaterThan(0), lessThan(1)),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.widget<FadeTransition>(cardFade('mia')).opacity.value, 0);
-    expect(
-      (await SharedPreferences.getInstance()).getStringList(
-        'rummy_selected_ids',
+      tester.getSemantics(card('mia')),
+      isSemantics(
+        label: 'Mia, 3 wins',
+        isButton: true,
+        isSelected: true,
+        hasTapAction: true,
       ),
-      ['leo'],
     );
-    await tester.tap(find.text('START GAME'));
+    semantics.dispose();
+
+    // One player is not enough, and the button says so.
+    await tester.tap(card('mia'));
+    await tester.pumpAndSettle();
+    expect(faceUp(tester, 'mia'), isFalse);
+    expect(await savedSelection(), ['leo']);
+    expect(find.text('Pick at least 2 players'), findsOneWidget);
+    await tester.tap(start);
     await tester.pumpAndSettle();
     expect(find.byType(PhaseTwoTrackingScreen), findsNothing);
-
-    // Tapping the card's area inside the row still selects the player.
-    await tester.tapAt(tester.getCenter(card('mia')));
+    await tester.tap(card('mia'));
     await tester.pumpAndSettle();
-    expect(tester.widget<FadeTransition>(cardFade('mia')).opacity.value, 1);
-    expect(
-      (tester.widget<CustomPaint>(card('mia')).painter! as AcePainter).suit,
-      suit,
-    );
-    expect(
-      tester
-          .widget<Transform>(
-            find
-                .ancestor(of: card('mia'), matching: find.byType(Transform))
-                .first,
-          )
-          .transform
-          .storage,
-      orderedEquals(rotation),
-    );
-    expect(
-      (await SharedPreferences.getInstance()).getStringList(
-        'rummy_selected_ids',
-      ),
-      unorderedEquals(['mia', 'leo']),
-    );
-    await tester.tap(find.text('START GAME'));
+    expect(faceUp(tester, 'mia'), isTrue);
+
+    // A taken name is refused; a new one is dealt in at once.
+    await tester.tap(find.byKey(const ValueKey('new-player')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'mia');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Player already exists!'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Zoe');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Zoe'), findsOneWidget);
+    expect(find.text('Start with 3 players'), findsOneWidget);
+    expect(await savedSelection(), hasLength(3));
+
+    await tester.tap(start);
     await tester.pumpAndSettle();
     expect(
       tester
           .widget<PhaseTwoTrackingScreen>(find.byType(PhaseTwoTrackingScreen))
           .selectedPlayers
-          .map((player) => player.id),
-      ['mia', 'leo'],
+          .map((player) => player.name),
+      ['Mia', 'Leo', 'Zoe'],
     );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'Cards fit compact, landscape and large text with reduced motion',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetPadding);
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+  testWidgets('Cards fit every screen and reduced motion turns at once', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+    for (final (size, textScale, language) in [
+      (const Size(320, 568), 1.0, 'en'),
+      (const Size(320, 568), 2.0, 'bs'),
+      (const Size(640, 360), 1.0, 'bs'),
+      (const Size(844, 390), 2.0, 'en'),
+      (const Size(360, 800), 2.0, 'bs'),
+      (const Size(768, 1024), 1.0, 'en'),
+    ]) {
+      final reason = '$size, text $textScale, $language';
+      tester.view.physicalSize = size;
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      await (await SharedPreferences.getInstance()).setString(
+        'app_language',
+        language,
+      );
+      await openSelection(tester);
+      expect(tester.takeException(), isNull, reason: reason);
+      expect(start.hitTestable(), findsOneWidget, reason: reason);
+      expect(
+        tester.getRect(start).bottom,
+        lessThanOrEqualTo(size.height - 24),
+        reason: reason,
       );
 
-      for (final (size, textScale, language) in [
-        (const Size(320, 568), 1.0, 'en'),
-        (const Size(640, 360), 1.0, 'bs'),
-        (const Size(360, 800), 2.0, 'bs'),
-      ]) {
-        tester.view.physicalSize = size;
-        tester.platformDispatcher.textScaleFactorTestValue = textScale;
-        await (await SharedPreferences.getInstance()).setString(
-          'app_language',
-          language,
-        );
-        await openSelection(tester);
-        final box = tester.renderObject<RenderBox>(card('mia'));
-        final bounds = MatrixUtils.transformRect(
-          box.getTransformTo(null),
-          Offset.zero & box.size,
-        );
-        final row = tester.getRect(
-          find.ancestor(of: card('mia'), matching: find.byType(Stack)).first,
-        );
-        expect(bounds.left, greaterThanOrEqualTo(row.left));
-        expect(bounds.right, lessThanOrEqualTo(row.right));
-        expect(
-          bounds.top,
-          greaterThan(tester.getRect(find.byType(ListView)).top),
-        );
-        expect(bounds.bottom, lessThan(row.top + 35));
-        expect(tester.takeException(), isNull);
+      await tester.tap(card('mia'));
+      await tester.pump();
+      await tester.pump();
+      expect(faceUp(tester, 'mia'), isFalse, reason: reason);
+      await tester.tap(card('mia'));
+      await tester.pump();
+      await tester.pump();
+      expect(faceUp(tester, 'mia'), isTrue, reason: reason);
 
-        await tester.tap(find.text('Mia'));
-        await tester.pump();
-        expect(tester.widget<FadeTransition>(cardFade('mia')).opacity.value, 0);
-        await tester.tap(find.text('Mia'));
-        await tester.pump();
-        expect(tester.widget<FadeTransition>(cardFade('mia')).opacity.value, 1);
+      // The long name keeps to its card and the last card can be reached.
+      await tester.scrollUntilVisible(find.text('Alexandria Montgomery'), 100);
+      final name = tester.renderObject<RenderBox>(
+        find.text('Alexandria Montgomery'),
+      );
+      expect(
+        name.size.width,
+        lessThan(tester.getSize(card('long')).width),
+        reason: reason,
+      );
+      final add = find.byKey(const ValueKey('new-player'));
+      await tester.scrollUntilVisible(add, 150);
+      await Scrollable.ensureVisible(tester.element(add), alignment: 0.5);
+      await tester.pumpAndSettle();
+      expect(add.hitTestable(), findsOneWidget, reason: reason);
+      expect(tester.takeException(), isNull, reason: reason);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    }
+  });
 
-        await tester.scrollUntilVisible(
-          find.text('Alexandria Montgomery'),
-          100,
-        );
-        await tester.pumpAndSettle();
-        final longCard = tester.renderObject<RenderBox>(card('long'));
-        expect(
-          MatrixUtils.transformRect(
-            longCard.getTransformTo(null),
-            Offset.zero & longCard.size,
-          ).overlaps(tester.getRect(find.text('Alexandria Montgomery'))),
-          isFalse,
-        );
-
-        await tester.scrollUntilVisible(find.text('Player 10'), 150);
-        await tester.pumpAndSettle();
-        await Scrollable.ensureVisible(
-          tester.element(find.text('Player 10')),
-          alignment: 0.5,
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.text('Player 10').hitTestable(),
-          findsOneWidget,
-          reason:
-              '$size, text $textScale: '
-              '${tester.getRect(find.text('Player 10'))}',
-        );
-        expect(tester.takeException(), isNull);
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
-      }
-    },
-  );
+  test('Wins are counted correctly in both languages', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final language = LanguageService();
+    await Future<void>.delayed(Duration.zero);
+    expect([0, 1, 2].map(language.winCount), ['0 wins', '1 win', '2 wins']);
+    await language.setLanguage('bs');
+    expect([0, 1, 2, 4, 5, 12, 21, 22].map(language.winCount), [
+      '0 pobjeda',
+      '1 pobjeda',
+      '2 pobjede',
+      '4 pobjede',
+      '5 pobjeda',
+      '12 pobjeda',
+      '21 pobjeda',
+      '22 pobjede',
+    ]);
+  });
 }

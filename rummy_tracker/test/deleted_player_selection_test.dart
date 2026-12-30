@@ -35,8 +35,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('1 SELECTED (MIN. 2)'), findsOneWidget);
-    await tester.tap(find.text('START GAME'));
+    expect(find.text('Pick at least 2 players'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('start-game')));
     await tester.pumpAndSettle();
     expect(find.byType(PhaseTwoTrackingScreen), findsNothing);
 

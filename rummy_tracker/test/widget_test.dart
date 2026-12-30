@@ -92,9 +92,9 @@ void main() {
         );
         expect(find.byType(SplashScreen), findsNothing);
         expect(logo, findsOneWidget);
-        expect(find.text('PLAY NOW'), findsOneWidget);
-        expect(find.text('PLAYERS'), findsOneWidget);
-        expect(find.text('RANKING'), findsOneWidget);
+        expect(find.text('Play'), findsOneWidget);
+        expect(find.text('Players'), findsOneWidget);
+        expect(find.text('Ranking'), findsOneWidget);
         final backgroundButton = find.byKey(
           const ValueKey('change-background'),
         );
@@ -112,10 +112,10 @@ void main() {
         final instructions = find.byType(HowToPlayButton);
         await tester.tapAt(tester.getCenter(language));
         await tester.pumpAndSettle();
-        expect(find.text('IGRAJ'), findsOneWidget);
+        expect(find.text('Igraj'), findsOneWidget);
         await tester.tapAt(tester.getCenter(language));
         await tester.pumpAndSettle();
-        expect(find.text('PLAY NOW'), findsOneWidget);
+        expect(find.text('Play'), findsOneWidget);
 
         final instructionsRect = tester.getRect(instructions);
         for (final tap in [
@@ -202,7 +202,7 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.byType(SplashScreen), findsNothing);
-    expect(find.text('PLAY NOW'), findsOneWidget);
+    expect(find.text('Play'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('change-background')));
     await tester.pump();
     await tester.pump();
@@ -226,7 +226,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 2));
-    expect(find.text('PLAY NOW'), findsNothing);
+    expect(find.text('Play'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -290,7 +290,7 @@ void main() {
           findsOneWidget,
         );
       }
-      await tester.tap(find.text('PLAYERS'));
+      await tester.tap(find.text('Players'));
       await tester.pumpAndSettle();
       expect(
         find.image(const AssetImage('assets/images/burgundy_club.webp')),

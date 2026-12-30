@@ -22,8 +22,12 @@ const Map<String, String> bsTranslations = {
   // Main Menu
   'app_title_rummy': 'REMI',
   'app_title_tracker': 'TRACKER',
-  'play_now': 'IGRAJ',
-  'players': 'IGRAČI',
+  'menu_play': 'Igraj',
+  'menu_continue': 'Nastavi\nrundu {n}',
+  'menu_ranking': 'Rang lista',
+  'menu_how_to_play': 'Upute',
+  'menu_language': 'Jezik: bosanski',
+  'players': 'Igrači',
   'ranking': 'RANG LISTA',
   'about_app': 'O aplikaciji Rummy Tracker',
   'background': 'POZADINA',
@@ -34,20 +38,31 @@ const Map<String, String> bsTranslations = {
   'background_modern_midnight': 'Moderna ponoć',
 
   // Player Selection Screen
-  'select_players': 'ODABERI IGRAČE',
-  'selected_min_2': 'ODABRANO (MIN. 2)',
+  'select_players': 'Podijeli karte',
+  'select_new_player': 'Novi igrač',
+  'select_start': 'Započni sa {n} igrača',
+  'select_min': 'Odaberi bar 2 igrača',
+  'win_count_one': '1 pobjeda',
+  'win_count_few': '{n} pobjede',
+  'win_count_many': '{n} pobjeda',
   'no_players_found': 'NEMA IGRAČA',
   'wins': 'POBJEDE',
-  'start_game': 'ZAPOČNI IGRU',
 
   // Players Screen
-  'enter_name': 'Unesi ime',
-  'edit_name': 'UREDI IME',
-  'enter_new_name': 'UNESI NOVO IME',
   'cancel': 'OTKAŽI',
-  'save': 'SPASI',
   'next': 'SLJEDEĆE',
   'back': 'NAZAD',
+  'players_card_hint': 'Okreće kartu za promjenu imena ili brisanje',
+  'players_rename': 'Promijeni ime',
+  'players_save_name': 'Spasi ime',
+  'players_turn_back': 'Okreni nazad',
+  'players_delete_title': 'Obrisati igrača {name}?',
+  'players_delete_message': 'Ovo se ne može poništiti.',
+  'players_delete_wins': 'Gubi se i rezultat na rang listi ({wins}). Ovo se ne može poništiti.',
+  'players_delete': 'Obriši igrača',
+  'players_keep': 'Zadrži igrača',
+  'players_keep_title': 'Bar jedan igrač mora ostati',
+  'players_keep_message': 'Dodaj nekog drugog prije nego što obrišeš igrača {name}.',
   'player_already_exists': 'Igrač već postoji!',
 
   // Ranking Screen
@@ -121,13 +136,12 @@ const Map<String, String> bsTranslations = {
   'close': 'ZATVORI',
 
   // How to Play
-  'how_to_play': 'UPUTE',
   'rules_title': 'KAKO SE IGRA',
   'rules_content':
       '1. Početak\n\n'
-      'Dodajte igrače u sekciji Igrači. Potrebno je najmanje 2 igrača da biste započeli igru.\n\n'
+      'Dodajte igrače u sekciji Igrači, ili tamo dodirnite kartu da promijenite ime ili obrišete igrača. Potrebno je najmanje 2 igrača da biste započeli igru.\n\n'
       '2. Započinjanje Igre\n\n'
-      'Dodirnite "IGRAJ" i odaberite najmanje 2 igrača. Dodirnite "ZAPOČNI IGRU" da počnete praćenje bodova.\n\n'
+      'Dodirnite "Igraj", zatim dodirnite karte najmanje 2 igrača da ih okrenete. "Novi igrač" dodaje nekoga na listu. Dodirnite dugme "Započni" da počnete praćenje bodova.\n\n'
       '3. Sistem Bodovanja\n\n'
       'Bodovi se prate u rundama. Niži bodovi su bolji - igrač sa najnižim ukupnim bodovima pobjeđuje!\n\n'
       'Vrijednosti Bodovanja:\n'
@@ -144,5 +158,5 @@ const Map<String, String> bsTranslations = {
       '7. Dodavanje i Uklanjanje Igrača\n\n'
       'Dodirnite dugme za igrače u gornjem desnom uglu da dodate ili uklonite igrača tokom igre. Najmanje 2 igrača moraju ostati u igri.\n\n'
       '8. Stanje Igre\n\n'
-      'Vaš napredak u igri se automatski čuva. Ako izađete i vratite se, možete nastaviti odakle ste stali ponovnim dodirivanjem "IGRAJ".',
+      'Vaš napredak u igri se automatski čuva. Ako izađete i vratite se, možete nastaviti odakle ste stali dodirom na "Nastavi rundu" u meniju.',
 };

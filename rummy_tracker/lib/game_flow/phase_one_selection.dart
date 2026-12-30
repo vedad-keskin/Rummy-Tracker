@@ -1,12 +1,15 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:rummy_tracker/background.dart';
-import 'package:rummy_tracker/components/card_artwork.dart';
 import 'package:provider/provider.dart';
-import 'package:rummy_tracker/offline_db/player_service.dart';
-import 'package:rummy_tracker/offline_db/language_service.dart';
+import 'package:rummy_tracker/background.dart';
+import 'package:rummy_tracker/components/player_cards.dart';
+import 'package:rummy_tracker/components/sheet_top_bar.dart';
 import 'package:rummy_tracker/game_flow/phase_two_tracking.dart';
+import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
+import 'package:rummy_tracker/game_flow/tracking/tracking_dialogs.dart';
+import 'package:rummy_tracker/offline_db/language_service.dart';
+import 'package:rummy_tracker/offline_db/player_service.dart';
 
+/// Every player is a card; a tap turns it face up and deals them in.
 class PhaseOneScreen extends StatefulWidget {
   const PhaseOneScreen({super.key});
 
@@ -19,11 +22,6 @@ class _PhaseOneScreenState extends State<PhaseOneScreen> {
   List<Player> _allPlayers = [];
   final Set<String> _selectedPlayerIds = {};
 
-  // Store random suit index and random rotation for each player to maintain consistency
-  final Map<String, int> _playerSuits = {};
-  final Map<String, double> _playerRotations = {};
-  final math.Random _random = math.Random();
-
   @override
   void initState() {
     super.initState();
@@ -33,20 +31,13 @@ class _PhaseOneScreenState extends State<PhaseOneScreen> {
   Future<void> _loadPlayers() async {
     final players = await _playerService.loadPlayers();
     final storedIds = await _playerService.loadSelectedPlayerIds();
+    if (!mounted) return;
     // Players deleted since the last game must not count as selected.
     final savedIds = storedIds.intersection({for (final p in players) p.id});
 
     setState(() {
       _allPlayers = players;
-
-      // Assign random suits and rotations for each player
-      for (var player in players) {
-        if (!_playerSuits.containsKey(player.id)) {
-          _playerSuits[player.id] = _random.nextInt(4);
-          _playerRotations[player.id] = 0.14 + (_random.nextDouble() * 0.07);
-        }
-      }
-
+      _selectedPlayerIds.clear();
       if (savedIds.isEmpty && players.length >= 2) {
         // Default to first two if nothing saved
         _selectedPlayerIds.addAll(players.take(2).map((p) => p.id));
@@ -64,443 +55,155 @@ class _PhaseOneScreenState extends State<PhaseOneScreen> {
 
   void _togglePlayer(String id) {
     setState(() {
-      if (_selectedPlayerIds.contains(id)) {
-        _selectedPlayerIds.remove(id);
-      } else {
-        _selectedPlayerIds.add(id);
-      }
+      if (!_selectedPlayerIds.remove(id)) _selectedPlayerIds.add(id);
     });
     _saveSelection();
   }
 
-  void _startGame() {
-    if (_selectedPlayerIds.length < 2) return;
-
-    final selectedPlayers = _allPlayers
-        .where((p) => _selectedPlayerIds.contains(p.id))
-        .toList();
-
-    if (mounted) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) =>
-              PhaseTwoTrackingScreen(selectedPlayers: selectedPlayers),
-        ),
-      );
-    }
+  /// A new player is dealt in straight away.
+  Future<void> _addPlayer() async {
+    final player = await showAddPlayerSheet(
+      context,
+      playerService: _playerService,
+      activeIds: {for (final p in _allPlayers) p.id},
+    );
+    if (player == null || !mounted) return;
+    setState(() {
+      _allPlayers = [..._allPlayers, player];
+      _selectedPlayerIds.add(player.id);
+    });
+    _saveSelection();
   }
 
-  Widget _buildPlayerCard(String playerId) {
-    return IgnorePointer(
-      child: ExcludeSemantics(
-        child: Transform.rotate(
-          angle: _playerRotations[playerId] ?? 0.0,
-          child: SizedBox(
-            width: 34,
-            height: 49,
-            child: CustomPaint(
-              key: ValueKey('selection-card-$playerId'),
-              painter: AcePainter(_playerSuits[playerId] ?? 0),
-            ),
-          ),
-        ),
+  Future<void> _startGame() async {
+    final players = _allPlayers
+        .where((p) => _selectedPlayerIds.contains(p.id))
+        .toList();
+    if (players.length < 2) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (context) => PhaseTwoTrackingScreen(selectedPlayers: players),
       ),
     );
+    // Players can also be created during the game.
+    if (mounted) _loadPlayers();
   }
 
   @override
   Widget build(BuildContext context) {
-    final languageService = context.watch<LanguageService>();
-    final bool canStart = _selectedPlayerIds.length >= 2;
-    final cardDuration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 200);
-
     return Scaffold(
-      extendBodyBehindAppBar: true,
+      backgroundColor: sheetInk,
+      // The new player sheet handles the keyboard; the cards stay put.
+      resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
-          // Background Image
           Positioned.fill(
             child: Image.asset(
               context.watch<BackgroundService>().assetPath,
               fit: BoxFit.cover,
               gaplessPlayback: true,
-            ),
-          ),
-          // Gradient Overlay
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.5),
-                    Colors.black.withValues(alpha: 0.9),
-                  ],
-                ),
-              ),
+              excludeFromSemantics: true,
             ),
           ),
           SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 20),
-                  // Header
-                  _AnimatedEntry(
-                    delay: 0,
-                    child: Row(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                // Short, wide screens keep the button beside the title.
+                final wide = box.maxHeight < 520 && box.maxWidth >= 600;
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 900),
+                    child: Column(
                       children: [
-                        IconButton(
-                          onPressed: () => Navigator.pop(context),
-                          icon: const Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            color: Colors.white,
+                        SheetTopBar(
+                          title: context.watch<LanguageService>().translate(
+                            'select_players',
                           ),
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.white.withValues(
-                              alpha: 0.1,
-                            ),
-                            padding: const EdgeInsets.all(12),
-                          ),
+                          action: wide ? _startButton(height: 48) : null,
                         ),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                languageService.translate('select_players'),
-                                maxLines: 1,
-                                softWrap: false,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 2,
-                                  fontFamily: 'serif',
-                                ),
-                              ),
+                        Expanded(child: _cards()),
+                        if (!wide)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: _startButton(),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 48),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  _AnimatedEntry(
-                    delay: 100,
-                    child: Text(
-                      '${_selectedPlayerIds.length} ${languageService.translate('selected_min_2')}',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: canStart
-                            ? const Color(0xFF30E8BF)
-                            : Colors.white24,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 30),
-
-                  // Players List
-                  Expanded(
-                    child: _allPlayers.isEmpty
-                        ? Center(
-                            child: Text(
-                              languageService.translate('no_players_found'),
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.3),
-                                letterSpacing: 2,
-                                fontSize: 18,
-                              ),
-                            ),
-                          )
-                        : ListView.separated(
-                            padding: const EdgeInsets.only(
-                              top: 24,
-                              bottom: 120,
-                            ),
-                            itemCount: _allPlayers.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 28),
-                            itemBuilder: (context, index) {
-                              final player = _allPlayers[index];
-                              final isSelected = _selectedPlayerIds.contains(
-                                player.id,
-                              );
-
-                              return _AnimatedEntry(
-                                delay: 300 + (index * 100),
-                                child: GestureDetector(
-                                  onTap: () => _togglePlayer(player.id),
-                                  child: Stack(
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      AnimatedContainer(
-                                        duration: const Duration(
-                                          milliseconds: 300,
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 20,
-                                          vertical: 20,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: isSelected
-                                              ? const Color(
-                                                  0xFF30E8BF,
-                                                ).withValues(alpha: 0.15)
-                                              : Colors.white.withValues(
-                                                  alpha: 0.08,
-                                                ),
-                                          borderRadius: BorderRadius.circular(
-                                            24,
-                                          ),
-                                          border: Border.all(
-                                            color: isSelected
-                                                ? const Color(
-                                                    0xFF30E8BF,
-                                                  ).withValues(alpha: 0.5)
-                                                : Colors.white.withValues(
-                                                    alpha: 0.1,
-                                                  ),
-                                            width: isSelected ? 2 : 1,
-                                          ),
-                                          boxShadow: isSelected
-                                              ? [
-                                                  BoxShadow(
-                                                    color: const Color(
-                                                      0xFF30E8BF,
-                                                    ).withValues(alpha: 0.2),
-                                                    blurRadius: 15,
-                                                    spreadRadius: -5,
-                                                  ),
-                                                ]
-                                              : [],
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            // Wins Badge
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 14,
-                                                    vertical: 10,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: isSelected
-                                                    ? Colors.black.withValues(
-                                                        alpha: 0.3,
-                                                      )
-                                                    : Colors.white.withValues(
-                                                        alpha: 0.05,
-                                                      ),
-                                                borderRadius:
-                                                    BorderRadius.circular(16),
-                                                border: Border.all(
-                                                  color: isSelected
-                                                      ? Colors.white.withValues(
-                                                          alpha: 0.2,
-                                                        )
-                                                      : Colors.white.withValues(
-                                                          alpha: 0.05,
-                                                        ),
-                                                ),
-                                              ),
-                                              child: Column(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Text(
-                                                    '${player.wins}',
-                                                    style: TextStyle(
-                                                      color: isSelected
-                                                          ? const Color(
-                                                              0xFF30E8BF,
-                                                            )
-                                                          : Colors.white54,
-                                                      fontSize: 20,
-                                                      fontWeight:
-                                                          FontWeight.w900,
-                                                      fontFamily: 'serif',
-                                                    ),
-                                                  ),
-                                                  Text(
-                                                    languageService.translate(
-                                                      'wins',
-                                                    ),
-                                                    style: TextStyle(
-                                                      color: isSelected
-                                                          ? Colors.white54
-                                                          : Colors.white12,
-                                                      fontSize: 8,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      letterSpacing: 1,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(width: 20),
-                                            Expanded(
-                                              child: Text(
-                                                player.name,
-                                                style: TextStyle(
-                                                  color: isSelected
-                                                      ? Colors.white
-                                                      : Colors.white70,
-                                                  fontSize: 22,
-                                                  fontWeight: isSelected
-                                                      ? FontWeight.w900
-                                                      : FontWeight.bold,
-                                                  fontFamily: 'serif',
-                                                  letterSpacing: 1,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 12),
-                                            AnimatedScale(
-                                              scale: isSelected ? 1.0 : 0.0,
-                                              duration: const Duration(
-                                                milliseconds: 300,
-                                              ),
-                                              curve: Curves.easeOutBack,
-                                              child: Container(
-                                                padding: const EdgeInsets.all(
-                                                  4,
-                                                ),
-                                                decoration: const BoxDecoration(
-                                                  color: Color(0xFF30E8BF),
-                                                  shape: BoxShape.circle,
-                                                ),
-                                                child: const Icon(
-                                                  Icons.check_rounded,
-                                                  color: Colors.black,
-                                                  size: 16,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      // Decorative ace above the selection check.
-                                      Positioned(
-                                        top: -20,
-                                        right: 12,
-                                        child: AnimatedScale(
-                                          scale: isSelected ? 1.0 : 0.85,
-                                          duration: cardDuration,
-                                          curve: Curves.easeOutCubic,
-                                          child: AnimatedOpacity(
-                                            opacity: isSelected ? 1.0 : 0.0,
-                                            duration: cardDuration,
-                                            curve: Curves.easeOutCubic,
-                                            child: _buildPlayerCard(player.id),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          // Start Button pinned at bottom
-          Positioned(
-            left: 24,
-            right: 24,
-            bottom: 32,
-            child: _AnimatedEntry(
-              delay: 800,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: canStart ? _startGame : null,
-                  borderRadius: BorderRadius.circular(24),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    padding: const EdgeInsets.symmetric(vertical: 20),
-                    decoration: BoxDecoration(
-                      gradient: canStart
-                          ? const LinearGradient(
-                              colors: [Color(0xFF30E8BF), Color(0xFF2BCCDF)],
-                            )
-                          : null,
-                      color: canStart
-                          ? null
-                          : Colors.white.withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: canStart
-                          ? [
-                              BoxShadow(
-                                color: const Color(
-                                  0xFF30E8BF,
-                                ).withValues(alpha: 0.3),
-                                blurRadius: 20,
-                                offset: const Offset(0, 10),
-                              ),
-                            ]
-                          : [],
-                    ),
-                    child: Center(
-                      child: Text(
-                        languageService.translate('start_game'),
-                        style: TextStyle(
-                          color: canStart ? Colors.black : Colors.white24,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 4,
-                          fontFamily: 'serif',
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+                );
+              },
             ),
           ),
         ],
       ),
     );
   }
-}
 
-class _AnimatedEntry extends StatelessWidget {
-  final Widget child;
-  final int delay;
+  Widget _startButton({double height = 58}) {
+    final tr = context.watch<LanguageService>().translate;
+    final count = _selectedPlayerIds.length;
+    final ready = count >= 2;
+    return ElevatedButton(
+      key: const ValueKey('start-game'),
+      onPressed: ready ? _startGame : null,
+      // Until then the button says what is missing, so it stays readable.
+      style: sheetButton(background: sheetRed, height: height).copyWith(
+        backgroundColor: WidgetStatePropertyAll(ready ? sheetRed : sheetInk),
+        foregroundColor: WidgetStatePropertyAll(
+          ready ? Colors.white : cardBackText,
+        ),
+      ),
+      child: Text(
+        ready
+            ? tr('select_start').replaceAll('{n}', '$count')
+            : tr('select_min'),
+        textAlign: TextAlign.center,
+      ),
+    );
+  }
 
-  const _AnimatedEntry({required this.child, required this.delay});
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 800),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, child) {
-        return Opacity(
-          opacity: value,
-          child: Transform.translate(
-            offset: Offset(0, 30 * (1 - value)),
-            child: child,
+  Widget _cards() {
+    final language = context.watch<LanguageService>();
+    return PlayerCardGrid(
+      cardHeight: (scaler) => 100 + scaler.scale(72),
+      itemCount: _allPlayers.isEmpty ? 0 : _allPlayers.length + 1,
+      itemBuilder: (context, index) {
+        if (index == _allPlayers.length) {
+          return NewPlayerCard(
+            key: const ValueKey('new-player'),
+            label: language.translate('select_new_player'),
+            onTap: _addPlayer,
+          );
+        }
+        final player = _allPlayers[index];
+        final dealtIn = _selectedPlayerIds.contains(player.id);
+        final wins = language.winCount(player.wins);
+        Widget side(bool faceUp) => PlayerCardSide(
+          name: player.name,
+          wins: wins,
+          suit: playerSuit(index),
+          faceUp: faceUp,
+          onTap: () => _togglePlayer(player.id),
+        );
+        // Face up for someone who plays, face down for someone who does not.
+        return MergeSemantics(
+          key: ValueKey('player-${player.id}'),
+          child: Semantics(
+            button: true,
+            selected: dealtIn,
+            label: '${player.name}, $wins',
+            child: TurningCard(
+              faceUp: dealtIn,
+              front: side(true),
+              back: side(false),
+            ),
           ),
         );
       },
-      child: child,
     );
   }
 }

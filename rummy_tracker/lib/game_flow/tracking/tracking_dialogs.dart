@@ -90,6 +90,53 @@ class PaperTextButton extends StatelessWidget {
   );
 }
 
+/// White field for a player name; [taken] shows that someone has it already.
+class PaperNameField extends StatelessWidget {
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool autofocus;
+  final bool taken;
+  final VoidCallback onChanged;
+  final VoidCallback onSubmitted;
+
+  const PaperNameField({
+    super.key,
+    required this.controller,
+    required this.focusNode,
+    required this.autofocus,
+    required this.taken,
+    required this.onChanged,
+    required this.onSubmitted,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final language = context.watch<LanguageService>();
+    return TextField(
+      controller: controller,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      textCapitalization: TextCapitalization.words,
+      style: sheetText(18, weight: FontWeight.w600),
+      cursorColor: sheetInk,
+      decoration: InputDecoration(
+        hintText: language.translate('sheet_new_name'),
+        hintStyle: sheetText(18, weight: FontWeight.w500, color: sheetMuted),
+        errorText: taken ? language.translate('player_already_exists') : null,
+        errorStyle: sheetText(15, weight: FontWeight.w600, color: sheetRed),
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide.none,
+        ),
+      ),
+      onChanged: (_) => onChanged(),
+      onSubmitted: (_) => onSubmitted(),
+    );
+  }
+}
+
 /// Asks before something that cannot be undone; true when confirmed.
 Future<bool> confirmTrackingAction(
   BuildContext context, {
@@ -284,38 +331,16 @@ class _AddPlayerSheetState extends State<_AddPlayerSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: TextField(
+              child: PaperNameField(
                 controller: _name,
                 focusNode: _nameFocus,
-                textCapitalization: TextCapitalization.words,
-                style: sheetText(18, weight: FontWeight.w600),
-                cursorColor: sheetInk,
-                decoration: InputDecoration(
-                  hintText: language.translate('sheet_new_name'),
-                  hintStyle: sheetText(
-                    18,
-                    weight: FontWeight.w500,
-                    color: sheetMuted,
-                  ),
-                  errorText: _taken
-                      ? language.translate('player_already_exists')
-                      : null,
-                  errorStyle: sheetText(
-                    15,
-                    weight: FontWeight.w600,
-                    color: sheetRed,
-                  ),
-                  filled: true,
-                  fillColor: Colors.white,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-                onChanged: (_) {
+                // With nobody to pick, typing a name is the only way.
+                autofocus: widget.available.isEmpty,
+                taken: _taken,
+                onChanged: () {
                   if (_taken) setState(() => _taken = false);
                 },
-                onSubmitted: (_) => _submit(),
+                onSubmitted: _submit,
               ),
             ),
             const SizedBox(width: 10),
