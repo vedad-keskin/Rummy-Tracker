@@ -69,6 +69,8 @@ lib/
 ├── main.dart                          # App entry, Provider setup
 ├── layouts/
 │   ├── splash_screen.dart             # Loads the table and language, then opens the menu
+│   ├── menu_intro.dart                # Intro animation of the menu
+│   ├── table_picker_screen.dart       # Tries on the table colors
 │   ├── main_layout.dart               # Main menu
 │   └── how_to_play_screen.dart        # Illustrated steps of a game
 ├── game_flow/

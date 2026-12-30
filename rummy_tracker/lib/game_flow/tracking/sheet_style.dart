@@ -38,6 +38,8 @@ ButtonStyle sheetButton({
   minimumSize: Size(0, height),
   padding: padding,
   elevation: 0,
+  // A red button can lie on a red table.
+  side: const BorderSide(color: Color(0x40FFFFFF)),
   textStyle: sheetText(fontSize),
   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
 );

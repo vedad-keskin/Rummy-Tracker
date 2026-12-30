@@ -6,6 +6,7 @@ import 'package:rummy_tracker/background.dart';
 import 'package:provider/provider.dart';
 import 'package:rummy_tracker/layouts/how_to_play_screen.dart';
 import 'package:rummy_tracker/layouts/menu_intro.dart';
+import 'package:rummy_tracker/layouts/table_picker_screen.dart';
 import 'package:rummy_tracker/players_section/players_screen.dart';
 import 'package:rummy_tracker/ranking_section/ranking_screen.dart';
 import 'package:rummy_tracker/components/card_artwork.dart';
@@ -13,7 +14,9 @@ import 'package:rummy_tracker/components/card_spin_route.dart';
 import 'package:rummy_tracker/components/team_credits_dialog.dart';
 import 'package:rummy_tracker/components/language_switch.dart';
 import 'package:rummy_tracker/components/how_to_play_button.dart';
+import 'package:rummy_tracker/components/sheet_top_bar.dart';
 import 'package:rummy_tracker/components/studio_mark.dart';
+import 'package:rummy_tracker/components/table_background.dart';
 import 'package:rummy_tracker/game_flow/phase_one_selection.dart';
 import 'package:rummy_tracker/game_flow/phase_two_tracking.dart';
 import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
@@ -327,39 +330,41 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   Widget _footer() {
     final backgrounds = context.watch<BackgroundService>();
     final tr = context.watch<LanguageService>().translate;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          IconButton(
-            key: const ValueKey('change-background'),
-            tooltip:
-                '${tr('background')}: ${tr(backgrounds.nameKey)}. '
-                '${tr('change_background')}',
-            onPressed: backgrounds.next,
-            icon: const Icon(Icons.palette_outlined, size: 22),
-            style: IconButton.styleFrom(
-              foregroundColor: Colors.white,
-              backgroundColor: sheetInk,
-              minimumSize: const Size(48, 48),
+    return IntroFade.controls(
+      intro: widget.intro,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            IconButton(
+              key: const ValueKey('change-background'),
+              tooltip: '${tr('table_title')}: ${tr(backgrounds.table.nameKey)}',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const TablePickerScreen(),
+                ),
+              ),
+              icon: const Icon(Icons.palette_outlined, size: 22),
+              style: sheetRoundButton(),
             ),
-          ),
-          // Studio branding / credits trigger
-          GestureDetector(
-            key: const ValueKey('app-credits'),
-            behavior: HitTestBehavior.opaque,
-            onLongPress: _showEasterEgg,
-            child: Semantics(
-              label: 'Nightfall Studio',
-              child: const SizedBox(
-                width: 104,
-                height: 48,
-                child: Center(child: StudioMark()),
+            // Studio branding / credits trigger
+            GestureDetector(
+              key: const ValueKey('app-credits'),
+              behavior: HitTestBehavior.opaque,
+              onLongPress: _showEasterEgg,
+              child: Semantics(
+                label: 'Nightfall Studio',
+                child: const SizedBox(
+                  width: 104,
+                  height: 48,
+                  child: Center(child: StudioMark()),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

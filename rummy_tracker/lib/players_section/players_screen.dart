@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:rummy_tracker/background.dart';
+import 'package:rummy_tracker/components/table_background.dart';
 import 'package:rummy_tracker/components/player_cards.dart';
 import 'package:rummy_tracker/components/sheet_top_bar.dart';
 import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
@@ -144,14 +144,7 @@ class _PlayersScreenState extends State<PlayersScreen> {
       resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
-          Positioned.fill(
-            child: Image.asset(
-              context.watch<BackgroundService>().assetPath,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              excludeFromSemantics: true,
-            ),
-          ),
+          const Positioned.fill(child: TableBackground()),
           SafeArea(
             child: Center(
               child: ConstrainedBox(

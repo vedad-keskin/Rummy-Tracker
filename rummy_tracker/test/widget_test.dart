@@ -205,97 +205,29 @@ void main() {
     await tester.pumpWidget(const MyApp());
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 3));
     expect(find.text('Play'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'Background button cycles, applies to other screens and remembers the choice',
-    (tester) async {
-      await tester.pumpWidget(const MyApp());
-      await tester.pumpAndSettle();
-      expect(
-        find.image(const AssetImage('assets/images/game_night.webp')),
-        findsOneWidget,
-      );
-
-      final button = find.byKey(const ValueKey('change-background'));
-      expect(tester.widget(button), isA<IconButton>());
-      expect(
-        find.descendant(of: button, matching: find.byType(Text)),
-        findsNothing,
-      );
-      expect(
-        find.byTooltip('BACKGROUND: Game Night. Next background'),
-        findsOneWidget,
-      );
-
-      var previousBackground = 'game_night';
-      for (final (file, name) in [
-        ('burgundy_club', 'Burgundy Club'),
-        ('emerald_felt', 'Emerald Felt'),
-        ('modern_midnight', 'Modern Midnight'),
-        ('game_night', 'Game Night'),
-        ('burgundy_club', 'Burgundy Club'),
+  test(
+    'Tables that were pictures keep their color, others fall back',
+    () async {
+      for (final (saved, table) in [
+        (1, CardTable.green),
+        (3, CardTable.midnight),
+        (4, CardTable.teal),
+        (5, CardTable.burgundy),
+        (2, CardTable.red),
+        ('broken', CardTable.red),
       ]) {
-        await tester.tap(find.byKey(const ValueKey('change-background')));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 200));
-        final incoming = find.image(AssetImage('assets/images/$file.webp'));
-        expect(
-          find.image(AssetImage('assets/images/$previousBackground.webp')),
-          findsOneWidget,
-        );
-        expect(incoming, findsOneWidget);
-        final fades = tester.widgetList<FadeTransition>(
-          find.ancestor(of: incoming, matching: find.byType(FadeTransition)),
-        );
-        expect(
-          fades.any((fade) => fade.opacity.value > 0 && fade.opacity.value < 1),
-          isTrue,
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.image(AssetImage('assets/images/$previousBackground.webp')),
-          findsNothing,
-        );
-        previousBackground = file;
-        expect(
-          find.image(AssetImage('assets/images/$file.webp')),
-          findsOneWidget,
-        );
-        expect(
-          find.byTooltip('BACKGROUND: $name. Next background'),
-          findsOneWidget,
-        );
+        SharedPreferences.setMockInitialValues({'app_background': saved});
+        final backgrounds = BackgroundService();
+        await backgrounds.loaded;
+        expect(backgrounds.table, table, reason: '$saved');
+        expect(backgrounds.everyGame, isFalse);
+        backgrounds.dispose();
       }
-      await tester.tap(find.text('Players'));
-      await tester.pumpAndSettle();
-      expect(
-        find.image(const AssetImage('assets/images/burgundy_club.webp')),
-        findsOneWidget,
-      );
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getInt('app_background'), 5);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpWidget(const MyApp());
-      await tester.pumpAndSettle();
-      expect(
-        find.image(const AssetImage('assets/images/burgundy_club.webp')),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
-
-  test('Removed backgrounds fall back to the default', () async {
-    SharedPreferences.setMockInitialValues({'app_background': 2});
-    final backgrounds = BackgroundService();
-    await Future<void>.delayed(Duration.zero);
-    expect(backgrounds.assetPath, 'assets/images/game_night.webp');
-    backgrounds.dispose();
-  });
 }

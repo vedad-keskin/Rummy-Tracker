@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:rummy_tracker/background.dart';
+import 'package:rummy_tracker/components/table_background.dart';
 import 'package:rummy_tracker/components/player_cards.dart';
 import 'package:rummy_tracker/components/sheet_top_bar.dart';
 import 'package:rummy_tracker/game_flow/phase_two_tracking.dart';
@@ -80,6 +83,7 @@ class _PhaseOneScreenState extends State<PhaseOneScreen> {
         .where((p) => _selectedPlayerIds.contains(p.id))
         .toList();
     if (players.length < 2) return;
+    unawaited(context.read<BackgroundService>().newGame());
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -98,14 +102,7 @@ class _PhaseOneScreenState extends State<PhaseOneScreen> {
       resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
-          Positioned.fill(
-            child: Image.asset(
-              context.watch<BackgroundService>().assetPath,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              excludeFromSemantics: true,
-            ),
-          ),
+          const Positioned.fill(child: TableBackground()),
           SafeArea(
             child: LayoutBuilder(
               builder: (context, box) {

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:rummy_tracker/background.dart';
+import 'package:rummy_tracker/components/table_background.dart';
 import 'package:rummy_tracker/components/card_artwork.dart';
 import 'package:rummy_tracker/components/player_cards.dart';
 import 'package:rummy_tracker/components/sheet_top_bar.dart';
@@ -129,14 +129,7 @@ class _RankingScreenState extends State<RankingScreen> {
       backgroundColor: sheetInk,
       body: Stack(
         children: [
-          Positioned.fill(
-            child: Image.asset(
-              context.watch<BackgroundService>().assetPath,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              excludeFromSemantics: true,
-            ),
-          ),
+          const Positioned.fill(child: TableBackground()),
           SafeArea(
             bottom: false,
             child: LayoutBuilder(

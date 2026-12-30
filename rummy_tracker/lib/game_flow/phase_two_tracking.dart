@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:rummy_tracker/background.dart';
+import 'package:rummy_tracker/components/table_background.dart';
 import 'package:rummy_tracker/game_flow/phase_three_win.dart';
 import 'package:rummy_tracker/game_flow/score_format.dart';
 import 'package:rummy_tracker/game_flow/score_rank.dart';
@@ -634,13 +634,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
         resizeToAvoidBottomInset: false,
         body: Stack(
           children: [
-            Positioned.fill(
-              child: Image.asset(
-                context.watch<BackgroundService>().assetPath,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-              ),
-            ),
+            const Positioned.fill(child: TableBackground()),
             LayoutBuilder(
               builder: (context, constraints) =>
                   constraints.maxHeight < 520 && constraints.maxWidth >= 600
