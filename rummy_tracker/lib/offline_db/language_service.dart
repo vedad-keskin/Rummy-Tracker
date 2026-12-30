@@ -47,4 +47,33 @@ class LanguageService extends ChangeNotifier {
         : 'win_count_many';
     return translate(key).replaceAll('{n}', '$wins');
   }
+
+  /// [winCount] without the number.
+  String winWord(int wins) => winCount(wins).substring('$wins '.length);
+
+  /// "1st" in English, "1." in Bosnian.
+  String place(int rank) {
+    if (_currentLanguage != 'en') return '$rank.';
+    final teen = rank % 100 >= 11 && rank % 100 <= 13;
+    return '$rank${switch (rank % 10) {
+      1 when !teen => 'st',
+      2 when !teen => 'nd',
+      3 when !teen => 'rd',
+      _ => 'th',
+    }}';
+  }
+
+  /// "Ana, Ben and Mia".
+  String joinNames(List<String> names) => names.length < 2
+      ? names.join()
+      : '${names.take(names.length - 1).join(', ')} '
+            '${translate('sheet_and')} ${names.last}';
+
+  /// "28 Dec", with the year once it is not this one.
+  String shortDate(DateTime date) {
+    final day = translate('date_short')
+        .replaceAll('{day}', '${date.day}')
+        .replaceAll('{month}', translate('months').split(' ')[date.month - 1]);
+    return date.year == DateTime.now().year ? day : '$day ${date.year}';
+  }
 }

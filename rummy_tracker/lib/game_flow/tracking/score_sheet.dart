@@ -25,7 +25,9 @@ class ScoreSheet extends StatefulWidget {
   final int? activeRound;
   final String? activePlayerId;
   final String activeText;
-  final void Function(int round, String playerId) onCell;
+
+  /// Null on a sheet that is only for reading.
+  final void Function(int round, String playerId)? onCell;
 
   /// The empty next line, shown between rounds.
   final String writeLabel;
@@ -39,14 +41,14 @@ class ScoreSheet extends StatefulWidget {
     required this.totals,
     required this.ranks,
     required this.rounds,
-    required this.onCell,
-    required this.writeLabel,
     required this.placeLabel,
     required this.roundLabel,
     this.draft,
     this.activeRound,
     this.activePlayerId,
     this.activeText = '',
+    this.onCell,
+    this.writeLabel = '',
     this.onWrite,
   });
 
@@ -432,15 +434,16 @@ class _ScoreSheetState extends State<ScoreSheet> {
       weight: text.startsWith('-') ? FontWeight.w700 : FontWeight.w500,
       color: text.startsWith('-') ? sheetRedInk : sheetInk,
     );
+    final onCell = widget.onCell;
     return Semantics(
-      button: true,
+      button: onCell != null,
       label:
           '${player.name}, ${widget.roundLabel} ${round + 1}, '
           '${value == null ? text : sheetScore(value)}',
       excludeSemantics: true,
       child: GestureDetector(
         key: ValueKey('cell-$round-${player.id}'),
-        onTap: () => widget.onCell(round, player.id),
+        onTap: onCell == null ? null : () => onCell(round, player.id),
         behavior: HitTestBehavior.opaque,
         child: Container(
           decoration: active

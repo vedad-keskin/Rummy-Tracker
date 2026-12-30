@@ -300,7 +300,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       scale: scale,
       label: switch (card) {
         _Card.players => tr('players'),
-        _Card.ranking => tr('menu_ranking'),
+        _Card.ranking => tr('ranking'),
         _Card.play when round != null => tr(
           'menu_continue',
         ).replaceAll('{n}', '$round'),

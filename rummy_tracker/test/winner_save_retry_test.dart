@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:rummy_tracker/background.dart';
 import 'package:rummy_tracker/game_flow/phase_three_win.dart';
 import 'package:rummy_tracker/game_flow/phase_two_tracking.dart';
+import 'package:rummy_tracker/offline_db/game_history_service.dart';
 import 'package:rummy_tracker/offline_db/game_state_service.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/offline_db/local_writes.dart';
@@ -129,6 +130,11 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
       expect((await PlayerService().loadPlayers()).map((p) => p.wins), [5, 3]);
+      // The retries kept the game once, with everything it needs.
+      final game = (await GameHistoryService().loadGames()).single;
+      expect(game.players.map((p) => p.name), ['Ana', 'Ben']);
+      expect(game.totals, {'ana': -40, 'ben': -40});
+      expect(game.ranks, {'ana': 1, 'ben': 1});
       expect(await GameStateService().loadGameState(), isNull);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

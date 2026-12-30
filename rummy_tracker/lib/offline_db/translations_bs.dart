@@ -24,11 +24,10 @@ const Map<String, String> bsTranslations = {
   'app_title_tracker': 'TRACKER',
   'menu_play': 'Igraj',
   'menu_continue': 'Nastavi\nrundu {n}',
-  'menu_ranking': 'Rang lista',
   'menu_how_to_play': 'Upute',
   'menu_language': 'Jezik: bosanski',
   'players': 'Igrači',
-  'ranking': 'RANG LISTA',
+  'ranking': 'Rang lista',
   'about_app': 'O aplikaciji Rummy Tracker',
   'background': 'POZADINA',
   'change_background': 'Promijeni pozadinu',
@@ -45,11 +44,8 @@ const Map<String, String> bsTranslations = {
   'win_count_one': '1 pobjeda',
   'win_count_few': '{n} pobjede',
   'win_count_many': '{n} pobjeda',
-  'no_players_found': 'NEMA IGRAČA',
-  'wins': 'POBJEDE',
 
   // Players Screen
-  'cancel': 'OTKAŽI',
   'next': 'SLJEDEĆE',
   'back': 'NAZAD',
   'players_card_hint': 'Okreće kartu za promjenu imena ili brisanje',
@@ -66,10 +62,27 @@ const Map<String, String> bsTranslations = {
   'player_already_exists': 'Igrač već postoji!',
 
   // Ranking Screen
-  'reset_wins': 'RESETUJ POBJEDE?',
-  'reset_wins_warning':
-      'Ovo će obrisati sve pobjede igrača. Ova radnja se ne može poništiti.',
-  'reset': 'RESET',
+  'ranking_tab_wins': 'Pobjede',
+  'ranking_tab_rate': 'Uspješnost',
+  'ranking_tab_records': 'Rekordi',
+  'ranking_won_of': '{won} od {played}',
+  'ranking_empty': 'Još nema pobjeda. Završite igru i pobjednik dobija jednu.',
+  'ranking_rate_empty': 'Uspješnost računa igre završene od sada. Završite igru da je vidite.',
+  'ranking_records_empty': 'Rekordi računaju igre završene od sada. Završite igru da postavite prve.',
+  'record_lowest': 'Najmanje bodova',
+  'record_streak': 'Najviše pobjeda zaredom',
+  'record_rummies': 'Najviše Remi rundi',
+  'record_rounds': 'Najviše rundi u igri',
+  'past_games': 'Prošle igre',
+  'past_games_empty': 'Svaka igra koju od sada završite čuva se ovdje sa svojim listom bodova.',
+  'past_game_won': 'Pobjeda: {names}',
+  'ranking_reset': 'Resetuj rang listu',
+  'ranking_reset_title': 'Resetovati rang listu?',
+  'ranking_reset_wins': 'Svi igrači se vraćaju na 0 pobjeda. Ovo se ne može poništiti.',
+  'ranking_reset_message': 'Svi igrači se vraćaju na 0 pobjeda, a sve prošle igre, uspješnost i rekordi se brišu. Ovo se ne može poništiti.',
+  'ranking_reset_keep': 'Zadrži sve',
+  'date_short': '{day}. {month}',
+  'months': 'jan feb mar apr maj jun jul aug sep okt nov dec',
 
   // Tracking Screen
   'sheet_round': 'Runda {n}',
@@ -154,7 +167,7 @@ const Map<String, String> bsTranslations = {
       '5. Praćenje Napretka\n\n'
       'Svaki igrač ima kolonu s mjestom i ukupnim bodovima na vrhu, a svaka runda je jedan red. Žuta kolona je u vodstvu (najmanje bodova); jednaki rezultati dijele mjesto (1., 1., 3.). Dodirnite bilo koje ranije bodove da ih ispravite.\n\n'
       '6. Završavanje Igre\n\n'
-      'Kada ste spremni, dodirnite "Završi". Svi igrači s najnižim ukupnim rezultatom dijele pobjedu i svaki dobija jednu punu pobjedu u sekciji Rang Lista.\n\n'
+      'Kada ste spremni, dodirnite "Završi". Svi igrači s najnižim ukupnim rezultatom dijele pobjedu i svaki dobija jednu punu pobjedu u sekciji Rang lista, gdje se čuva i svaka završena igra sa svojim listom bodova.\n\n'
       '7. Dodavanje i Uklanjanje Igrača\n\n'
       'Dodirnite dugme za igrače u gornjem desnom uglu da dodate ili uklonite igrača tokom igre. Najmanje 2 igrača moraju ostati u igri.\n\n'
       '8. Stanje Igre\n\n'

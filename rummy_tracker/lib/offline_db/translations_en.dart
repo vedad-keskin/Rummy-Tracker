@@ -23,11 +23,10 @@ const Map<String, String> enTranslations = {
   'app_title_tracker': 'TRACKER',
   'menu_play': 'Play',
   'menu_continue': 'Continue\nround {n}',
-  'menu_ranking': 'Ranking',
   'menu_how_to_play': 'How to play',
   'menu_language': 'Language: English',
   'players': 'Players',
-  'ranking': 'RANKING',
+  'ranking': 'Ranking',
   'about_app': 'About Rummy Tracker',
   'background': 'BACKGROUND',
   'change_background': 'Next background',
@@ -44,11 +43,8 @@ const Map<String, String> enTranslations = {
   'win_count_one': '1 win',
   'win_count_few': '{n} wins',
   'win_count_many': '{n} wins',
-  'no_players_found': 'NO PLAYERS FOUND',
-  'wins': 'WINS',
 
   // Players Screen
-  'cancel': 'CANCEL',
   'next': 'NEXT',
   'back': 'BACK',
   'players_card_hint': 'Turns the card to change the name or delete',
@@ -65,10 +61,27 @@ const Map<String, String> enTranslations = {
   'player_already_exists': 'Player already exists!',
 
   // Ranking Screen
-  'reset_wins': 'RESET WINS?',
-  'reset_wins_warning':
-      'This will clear all player win records. This action cannot be undone.',
-  'reset': 'RESET',
+  'ranking_tab_wins': 'Wins',
+  'ranking_tab_rate': 'Win rate',
+  'ranking_tab_records': 'Records',
+  'ranking_won_of': '{won} of {played}',
+  'ranking_empty': 'No wins yet. Finish a game and the winner gets one.',
+  'ranking_rate_empty': 'The win rate counts games finished from now on. Finish a game to see it.',
+  'ranking_records_empty': 'Records count games finished from now on. Finish a game to set the first ones.',
+  'record_lowest': 'Lowest total',
+  'record_streak': 'Most wins in a row',
+  'record_rummies': 'Most Rummy rounds',
+  'record_rounds': 'Most rounds in a game',
+  'past_games': 'Past games',
+  'past_games_empty': 'Every game you finish from now on is kept here with its score sheet.',
+  'past_game_won': '{names} won',
+  'ranking_reset': 'Reset ranking',
+  'ranking_reset_title': 'Reset the ranking?',
+  'ranking_reset_wins': 'Every player goes back to 0 wins. This cannot be undone.',
+  'ranking_reset_message': 'Every player goes back to 0 wins, and all past games, win rates and records are deleted. This cannot be undone.',
+  'ranking_reset_keep': 'Keep everything',
+  'date_short': '{day} {month}',
+  'months': 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec',
 
   // Tracking Screen
   'sheet_round': 'Round {n}',
@@ -152,7 +165,7 @@ const Map<String, String> enTranslations = {
       '5. Tracking Progress\n\n'
       'Every player has a column with their place and total on top, and every round is one line. The yellow column is in the lead (lowest total); equal totals share a place (1st, 1st, 3rd). Tap any past score to correct it.\n\n'
       '6. Finishing the Game\n\n'
-      'When ready, tap "Finish". Every player with the lowest total score shares the win and receives one full career win in the Rankings section.\n\n'
+      'When ready, tap "Finish". Every player with the lowest total score shares the win and receives one full career win in the Ranking section, which also keeps every finished game with its score sheet.\n\n'
       '7. Adding and Removing Players\n\n'
       'Tap the player button in the top right corner to add or remove players during a game. At least 2 players must remain in the game.\n\n'
       '8. Game State\n\n'

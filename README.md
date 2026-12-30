@@ -12,7 +12,8 @@ A Flutter mobile app for tracking scores and all-time win rankings across Rummy 
 - **Fits any screen** — Landscape puts the keypad beside the sheet, larger groups scroll sideways, and very large scores shrink or shorten (`2.1B`) instead of overlapping
 - **Session resume** — In-progress games are auto-saved and can be resumed after closing the app
 - **Player management** — Add, rename, and delete players from a persistent roster
-- **All-time rankings** — Every player tied for the lowest final total receives one full career win
+- **All-time rankings** — A podium of career wins and win rates; every player tied for the lowest final total receives one full win
+- **Past games and records** — Every finished game keeps its full score sheet, and the lowest total, longest winning streak, most Rummy rounds and longest game are worked out from them
 - **Dynamic game editing** — Tap any past score to correct it, and add or remove players mid-game from the Players button
 - **Bilingual UI** — Full English and Bosnian language support, switchable at any time
 - **Animated UI** — Splash screen, card suit animations, score transitions, and screen change effects throughout
@@ -37,12 +38,13 @@ Rummy uses a **lowest-score-wins** model. Points are negative:
 | Screen | Description |
 |---|---|
 | Splash | Animated launch screen with orbiting card suit symbols |
-| Main Menu | Entry point with Play, Players, and Rankings navigation |
+| Main Menu | Entry point with Play, Players, and Ranking navigation |
 | Player Selection | Choose 2+ players from the roster to start a game |
 | Score Tracking | Core game screen — the score sheet, round entry, and game controls |
 | Winner Screen | Celebration screen showing the winner and final session standings |
 | Players | Add, edit, and delete the player roster |
-| Rankings | All-time win leaderboard with gold/silver/bronze styling |
+| Ranking | Podium of wins and win rates, records, and past games |
+| Past Game | The score sheet of a finished game, read only |
 
 ---
 
@@ -75,7 +77,9 @@ lib/
 ├── players_section/
 │   └── players_screen.dart            # Player CRUD
 ├── ranking_section/
-│   └── ranking_screen.dart            # All-time leaderboard
+│   ├── ranking_screen.dart            # Podium, records, and past games
+│   ├── ranking_stats.dart             # Win rates and records
+│   └── past_game_screen.dart          # Score sheet of a finished game
 ├── components/
 │   ├── how_to_play_button.dart
 │   ├── rules_dialog.dart              # Paginated rules dialog
@@ -84,6 +88,7 @@ lib/
 └── offline_db/
     ├── player_service.dart            # Player model + persistence
     ├── game_state_service.dart        # Game state save/restore
+    ├── game_history_service.dart      # Finished games
     ├── language_service.dart          # Language ChangeNotifier
     ├── translations_en.dart
     └── translations_bs.dart

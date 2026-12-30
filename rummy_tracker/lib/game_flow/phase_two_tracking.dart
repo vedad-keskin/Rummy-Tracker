@@ -10,6 +10,7 @@ import 'package:rummy_tracker/game_flow/tracking/score_pad.dart';
 import 'package:rummy_tracker/game_flow/tracking/score_sheet.dart';
 import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
 import 'package:rummy_tracker/game_flow/tracking/tracking_dialogs.dart';
+import 'package:rummy_tracker/offline_db/game_history_service.dart';
 import 'package:rummy_tracker/offline_db/game_state_service.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/offline_db/local_writes.dart';
@@ -38,6 +39,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
   final List<String> _roundEntryPlayerIds = [];
   final GameStateService _gameStateService = GameStateService();
   final PlayerService _playerService = PlayerService();
+  final _historyService = GameHistoryService();
   final FocusNode _entryFocus = FocusNode(debugLabel: 'score entry');
   late List<Player> _activePlayers; // Players still in the game, session order
   Map<String, int>? _currentRound;
@@ -509,12 +511,14 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
     final result = _fill(
       winners.length == 1 ? 'sheet_finish_one' : 'sheet_finish_shared',
       {
-        'names': winners.length == 1
-            ? winners.single
-            : '${winners.take(winners.length - 1).join(', ')} '
-                  '${languageService.translate('sheet_and')} ${winners.last}',
+        'names': languageService.joinNames(winners),
         'score': sheetScore(rankings.first.value),
       },
+    );
+    final game = PlayedGame(
+      finishedAt: DateTime.now(),
+      players: [for (final entry in rankings) entry.key],
+      rounds: [..._rounds, ?_currentRound],
     );
     bool awardRequested = false;
     bool saving = false;
@@ -542,7 +546,11 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
                         try {
                           if (!awardRequested) {
                             awardRequested = true;
-                            await _playerService.incrementWins(winnerIds);
+                            // Both are queued at once, so a retry has both.
+                            await Future.wait([
+                              _playerService.incrementWins(winnerIds),
+                              _historyService.addGame(game),
+                            ]);
                           }
                           // A retry reuses the failed award snapshot, never increments again.
                           await LocalWrites.flush();
@@ -786,19 +794,6 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
     );
   }
 
-  String _place(int rank) {
-    if (context.read<LanguageService>().currentLanguage != 'en') {
-      return '$rank.';
-    }
-    final teen = rank % 100 >= 11 && rank % 100 <= 13;
-    return '$rank${switch (rank % 10) {
-      1 when !teen => 'st',
-      2 when !teen => 'nd',
-      3 when !teen => 'rd',
-      _ => 'th',
-    }}';
-  }
-
   Widget _sheet() {
     final totals = _getTotals();
     final fix = _fix;
@@ -820,7 +815,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
       onCell: _onCell,
       writeLabel: _fill('sheet_tap', next),
       onWrite: _padOpen ? null : _expandInput,
-      placeLabel: _place,
+      placeLabel: context.read<LanguageService>().place,
       roundLabel: context.read<LanguageService>().translate('sheet_round_word'),
     );
   }
