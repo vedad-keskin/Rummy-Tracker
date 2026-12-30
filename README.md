@@ -143,7 +143,7 @@ show it. See [Google's testing guide](https://developer.android.com/guide/playco
 
 ## Version
 
-**v3.4.0 (build 13)**
+**v3.5.0 (build 14)**
 
 To prepare another Google Play bundle, follow [RELEASE.md](RELEASE.md).
 For example: “Bump the version and prepare a bundle. What's new: …”
