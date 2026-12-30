@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:rummy_tracker/background.dart';
 import 'package:provider/provider.dart';
-import 'package:rummy_tracker/offline_db/player_service.dart';
+import 'package:rummy_tracker/background.dart';
+import 'package:rummy_tracker/components/player_cards.dart';
+import 'package:rummy_tracker/components/sheet_top_bar.dart';
+import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
+import 'package:rummy_tracker/game_flow/tracking/tracking_dialogs.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
+import 'package:rummy_tracker/offline_db/player_service.dart';
 
+/// The roster as cards. A tap turns a card over; its back can change the name
+/// or delete the player.
 class PlayersScreen extends StatefulWidget {
   const PlayersScreen({super.key});
 
@@ -13,8 +19,11 @@ class PlayersScreen extends StatefulWidget {
 
 class _PlayersScreenState extends State<PlayersScreen> {
   final PlayerService _playerService = PlayerService();
+  final ScrollController _scroll = ScrollController();
   List<Player> _players = [];
-  final TextEditingController _nameController = TextEditingController();
+
+  /// The one card that lies on its face.
+  String? _turnedId;
 
   @override
   void initState() {
@@ -22,284 +31,160 @@ class _PlayersScreenState extends State<PlayersScreen> {
     _loadPlayers();
   }
 
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadPlayers() async {
     final players = await _playerService.loadPlayers();
+    if (mounted) setState(() => _players = players);
+  }
+
+  void _turn(String? id) => setState(() => _turnedId = id);
+
+  Future<void> _add() async {
+    final player = await showAddPlayerSheet(
+      context,
+      playerService: _playerService,
+      activeIds: {for (final p in _players) p.id},
+    );
+    if (player == null || !mounted) return;
     setState(() {
-      _players = players;
+      _players = [..._players, player];
+      _turnedId = null;
+    });
+    // New players come last; bring the card into view.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final end = _scroll.position.maxScrollExtent;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scroll.jumpTo(end);
+      } else {
+        _scroll.animateTo(
+          end,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
     });
   }
 
-  Future<void> _addPlayer() async {
-    final languageService = context.read<LanguageService>();
-    if (_nameController.text.trim().isEmpty) return;
-
-    final newName = _nameController.text.trim().toLowerCase();
-    final isDuplicate = _players.any(
-      (player) => player.name.toLowerCase() == newName,
+  Future<void> _rename(Player player) async {
+    final name = await showPaperSheet<String>(
+      context,
+      builder: (_) => _RenameSheet(
+        player: player,
+        taken: {
+          for (final p in _players)
+            if (p.id != player.id) p.name.toLowerCase(),
+        },
+      ),
     );
-
-    if (isDuplicate) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '"${_nameController.text.trim()}" ${languageService.translate('player_already_exists')}',
-              style: const TextStyle(fontFamily: 'serif'),
-            ),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-      }
-      return;
-    }
-
-    try {
-      final updated = await _playerService.addPlayer(
-        _players,
-        _nameController.text.trim(),
-      );
-      setState(() {
-        _players = updated;
-        _nameController.clear();
-      });
-    } catch (e) {
-      debugPrint('Error adding player: $e');
-    }
+    if (name == null || !mounted) return;
+    final players = name == player.name
+        ? _players
+        : await _playerService.updatePlayer(_players, player.id, name);
+    if (!mounted) return;
+    setState(() {
+      _players = players;
+      _turnedId = null;
+    });
   }
 
-  Future<void> _removePlayer(String id) async {
-    try {
-      final updated = await _playerService.removePlayer(_players, id);
-      setState(() {
-        _players = updated;
-      });
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e.toString().replaceAll('Exception: ', ''),
-              style: const TextStyle(fontFamily: 'serif'),
+  Future<void> _delete(Player player) async {
+    final language = context.read<LanguageService>();
+    String fill(String key) => language
+        .translate(key)
+        .replaceAll('{name}', player.name)
+        .replaceAll('{wins}', language.winCount(player.wins));
+
+    if (_players.length <= 1) {
+      await showPaperSheet<void>(
+        context,
+        builder: (sheetContext) => PaperSheet(
+          title: fill('players_keep_title'),
+          message: fill('players_keep_message'),
+          children: [
+            ElevatedButton(
+              onPressed: () => Navigator.of(sheetContext).pop(),
+              style: sheetButton(background: sheetInk),
+              child: Text(fill('sheet_done')),
             ),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-      }
+          ],
+        ),
+      );
+      return;
     }
+    final confirmed = await confirmTrackingAction(
+      context,
+      title: fill('players_delete_title'),
+      message: fill(
+        player.wins == 0 ? 'players_delete_message' : 'players_delete_wins',
+      ),
+      confirmLabel: fill('players_delete'),
+      cancelLabel: fill('players_keep'),
+    );
+    if (!confirmed || !mounted) return;
+    final players = await _playerService.removePlayer(_players, player.id);
+    if (!mounted) return;
+    setState(() {
+      _players = players;
+      _turnedId = null;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final languageService = context.watch<LanguageService>();
-
+    final language = context.watch<LanguageService>();
     return Scaffold(
-      extendBodyBehindAppBar: true,
+      backgroundColor: sheetInk,
+      // The sheets handle the keyboard; the cards stay put.
+      resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
-          // Background Image
           Positioned.fill(
             child: Image.asset(
               context.watch<BackgroundService>().assetPath,
               fit: BoxFit.cover,
               gaplessPlayback: true,
-            ),
-          ),
-          // Gradient Overlay
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withOpacity(0.5),
-                    Colors.black.withOpacity(0.9),
-                  ],
-                ),
-              ),
+              excludeFromSemantics: true,
             ),
           ),
           SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 20),
-                  // Header
-                  _AnimatedEntry(
-                    delay: 0,
-                    child: Row(
-                      children: [
-                        IconButton(
-                          onPressed: () => Navigator.pop(context),
-                          icon: const Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            color: Colors.white,
-                          ),
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.white.withOpacity(0.1),
-                            padding: const EdgeInsets.all(12),
-                          ),
-                        ),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                languageService.translate('players'),
-                                maxLines: 1,
-                                softWrap: false,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 32,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 4,
-                                  fontFamily: 'serif',
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 48),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 40),
-
-                  // Input Section
-                  _AnimatedEntry(
-                    delay: 200,
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: Colors.white.withOpacity(0.2),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _nameController,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontFamily: 'serif',
-                                fontSize: 18,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: languageService.translate('enter_name'),
-                                hintStyle: TextStyle(
-                                  color: Colors.white.withOpacity(0.3),
-                                  letterSpacing: 2,
-                                ),
-                                border: InputBorder.none,
-                              ),
-                              onSubmitted: (_) => _addPlayer(),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          IconButton(
-                            onPressed: _addPlayer,
-                            icon: const Icon(
-                              Icons.add_rounded,
-                              color: Colors.white,
-                            ),
-                            style: IconButton.styleFrom(
-                              backgroundColor: const Color(
-                                0xFF30E8BF,
-                              ).withOpacity(0.8),
-                              padding: const EdgeInsets.all(12),
-                            ),
-                          ),
-                        ],
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 900),
+                child: Column(
+                  children: [
+                    SheetTopBar(
+                      title: language.translate('players'),
+                      action: IconButton(
+                        key: const ValueKey('add-player'),
+                        onPressed: _add,
+                        tooltip: language.translate('sheet_add_player'),
+                        icon: const Icon(Icons.add_rounded, size: 26),
+                        style: sheetRoundButton(),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 32),
-
-                  // Players List
-                  Expanded(
-                    child: ListView.separated(
-                      padding: const EdgeInsets.only(bottom: 24),
-                      itemCount: _players.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 16),
-                      itemBuilder: (context, index) {
-                        final player = _players[index];
-                        return _AnimatedEntry(
-                          delay: 400 + (index * 100),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 16,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(0.15),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.1),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      (index + 1).toString(),
-                                      style: const TextStyle(
-                                        color: Colors.white70,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 16,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Text(
-                                    player.name,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.bold,
-                                      fontFamily: 'serif',
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: Icon(
-                                    Icons.edit_rounded,
-                                    color: Colors.blue.withOpacity(0.7),
-                                    size: 20,
-                                  ),
-                                  onPressed: () => _editPlayer(player),
-                                ),
-                                IconButton(
-                                  icon: Icon(
-                                    Icons.delete_outline_rounded,
-                                    color: Colors.red.withOpacity(0.7),
-                                    size: 20,
-                                  ),
-                                  onPressed: () => _removePlayer(player.id),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
+                    Expanded(
+                      child: PlayerCardGrid(
+                        controller: _scroll,
+                        cardHeight: (scaler) => 180 + scaler.scale(26),
+                        itemCount: _players.isEmpty ? 0 : _players.length + 1,
+                        itemBuilder: (context, index) =>
+                            index == _players.length
+                            ? NewPlayerCard(
+                                key: const ValueKey('new-player'),
+                                label: language.translate('select_new_player'),
+                                onTap: _add,
+                              )
+                            : _card(language, index),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -308,139 +193,176 @@ class _PlayersScreenState extends State<PlayersScreen> {
     );
   }
 
-  Future<void> _editPlayer(Player player) async {
-    final languageService = context.read<LanguageService>();
-    final editController = TextEditingController(text: player.name);
-    await showDialog(
-      context: context,
-      builder: (context) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          child: Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1B263B),
-              borderRadius: BorderRadius.circular(32),
-              border: Border.all(color: Colors.white.withOpacity(0.1)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  languageService.translate('edit_name'),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 2,
-                    fontFamily: 'serif',
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.3),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.white.withOpacity(0.1)),
-                  ),
-                  child: TextField(
-                    controller: editController,
-                    autofocus: true,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontFamily: 'serif',
-                    ),
-                    decoration: InputDecoration(
-                      border: InputBorder.none,
-                      hintText: languageService.translate('enter_new_name'),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 32),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: Text(
-                          languageService.translate('cancel'),
-                          style: TextStyle(
-                            color: Colors.white.withOpacity(0.5),
-                            letterSpacing: 2,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: () async {
-                          if (editController.text.trim().isNotEmpty) {
-                            try {
-                              final updated = await _playerService.updatePlayer(
-                                _players,
-                                player.id,
-                                editController.text.trim(),
-                              );
-                              setState(() {
-                                _players = updated;
-                              });
-                              if (mounted) Navigator.pop(context);
-                            } catch (e) {
-                              debugPrint('Error updating player: $e');
-                            }
-                          }
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF30E8BF),
-                          foregroundColor: Colors.black,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        child: Text(
-                          languageService.translate('save'),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 2,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+  Widget _card(LanguageService language, int index) {
+    final player = _players[index];
+    final wins = language.winCount(player.wins);
+    return TurningCard(
+      key: ValueKey('player-${player.id}'),
+      faceUp: _turnedId != player.id,
+      front: MergeSemantics(
+        child: Semantics(
+          button: true,
+          label: '${player.name}, $wins',
+          hint: language.translate('players_card_hint'),
+          child: PlayerCardSide(
+            name: player.name,
+            wins: wins,
+            suit: playerSuit(index),
+            faceUp: true,
+            suitSize: 76,
+            onTap: () => _turn(player.id),
           ),
-        );
-      },
+        ),
+      ),
+      back: _CardActions(
+        name: player.name,
+        onRename: () => _rename(player),
+        onDelete: () => _delete(player),
+        onTurnBack: () => _turn(null),
+      ),
     );
   }
 }
 
-class _AnimatedEntry extends StatelessWidget {
-  final Widget child;
-  final int delay;
+class _CardActions extends StatelessWidget {
+  const _CardActions({
+    required this.name,
+    required this.onRename,
+    required this.onDelete,
+    required this.onTurnBack,
+  });
 
-  const _AnimatedEntry({required this.child, required this.delay});
+  final String name;
+  final VoidCallback onRename;
+  final VoidCallback onDelete;
+  final VoidCallback onTurnBack;
 
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 800),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, child) {
-        return Opacity(
-          opacity: value,
-          child: Transform.translate(
-            offset: Offset(0, 30 * (1 - value)),
-            child: child,
+    final tr = context.watch<LanguageService>().translate;
+    Widget label(String key) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(tr(key), maxLines: 1, softWrap: false),
+    );
+    ButtonStyle filled(Color background, Color foreground) => sheetButton(
+      background: background,
+      foreground: foreground,
+      height: 48,
+      fontSize: 17,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+    );
+    return CardStock(
+      faceUp: false,
+      onTap: onTurnBack,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Center(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: sheetText(20, color: sheetPaper, height: 1.1),
+              ),
+            ),
           ),
-        );
-      },
-      child: child,
+          const SizedBox(height: 2),
+          ElevatedButton(
+            key: const ValueKey('card-rename'),
+            onPressed: onRename,
+            style: filled(sheetPaper, sheetInk),
+            child: label('players_rename'),
+          ),
+          const SizedBox(height: 6),
+          ElevatedButton(
+            key: const ValueKey('card-delete'),
+            onPressed: onDelete,
+            style: filled(sheetRed, Colors.white),
+            child: label('sheet_delete'),
+          ),
+          TextButton(
+            key: const ValueKey('card-turn-back'),
+            onPressed: onTurnBack,
+            style: TextButton.styleFrom(
+              foregroundColor: sheetPaper,
+              minimumSize: const Size(0, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              textStyle: sheetText(16, weight: FontWeight.w600),
+            ),
+            child: label('players_turn_back'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Pops with the new name once it is not empty and not taken.
+class _RenameSheet extends StatefulWidget {
+  const _RenameSheet({required this.player, required this.taken});
+
+  final Player player;
+  final Set<String> taken;
+
+  @override
+  State<_RenameSheet> createState() => _RenameSheetState();
+}
+
+class _RenameSheetState extends State<_RenameSheet> {
+  late final _name = TextEditingController(text: widget.player.name)
+    ..selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: widget.player.name.length,
+    );
+  final _focus = FocusNode();
+  bool _taken = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _name.text.trim();
+    if (name.isNotEmpty && !widget.taken.contains(name.toLowerCase())) {
+      Navigator.of(context).pop(name);
+      return;
+    }
+    setState(() => _taken = name.isNotEmpty);
+    _focus.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = context.watch<LanguageService>().translate;
+    return PaperSheet(
+      title: tr('players_rename'),
+      children: [
+        PaperNameField(
+          controller: _name,
+          focusNode: _focus,
+          autofocus: true,
+          taken: _taken,
+          onChanged: () {
+            if (_taken) setState(() => _taken = false);
+          },
+          onSubmitted: _submit,
+        ),
+        const SizedBox(height: 12),
+        ElevatedButton(
+          onPressed: _submit,
+          style: sheetButton(background: sheetInk),
+          child: Text(tr('players_save_name')),
+        ),
+        const SizedBox(height: 4),
+        PaperTextButton(
+          label: tr('sheet_cancel'),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
     );
   }
 }
