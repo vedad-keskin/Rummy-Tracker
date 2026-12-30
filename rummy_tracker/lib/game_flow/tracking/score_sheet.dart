@@ -337,8 +337,12 @@ class _ScoreSheetState extends State<ScoreSheet> {
           SliverToBoxAdapter(
             child: SizedBox(height: _rowHeight, child: _startRow(cellSize)),
           ),
-        SliverFixedExtentList.builder(
-          itemExtent: _rowHeight,
+        // Not SliverFixedExtentList: scrolled away from its end, that keeps its
+        // old length when a round is added, and [_reveal] stops a line short.
+        // A new extent builder on every build makes this one measure again.
+        SliverVariedExtentList.builder(
+          itemExtentBuilder: (index, _) =>
+              index < _rowCount ? _rowHeight : null,
           itemCount: _rowCount,
           itemBuilder: (context, round) => _row(round, cellSize),
         ),

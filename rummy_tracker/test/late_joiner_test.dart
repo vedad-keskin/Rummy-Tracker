@@ -331,14 +331,6 @@ void main() {
         reason: reason,
       );
       // Writing a round brings its own line back, not the one before it.
-      // In landscape that stops a line short, with or without a start line.
-      if (size.width > size.height) {
-        await tester.drag(
-          find.byType(CustomScrollView),
-          const Offset(0, -5000),
-        );
-        await tester.pumpAndSettle();
-      }
       await tester.tap(key('write-round'));
       await tester.pumpAndSettle();
       final sheet = tester.getRect(find.byType(CustomScrollView));

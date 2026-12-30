@@ -244,6 +244,28 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('A new round comes fully into view in landscape', (tester) async {
+    await _open(
+      tester,
+      size: const Size(640, 360),
+      rounds: [
+        for (var i = 0; i < 12; i++) {'ana': -40, 'ben': i, 'mia': 5},
+      ],
+    );
+    // Far enough up that the end of the list is not laid out.
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 5000));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('round-12')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('write-round')));
+    await tester.pumpAndSettle();
+    final sheet = tester.getRect(find.byType(CustomScrollView));
+    final cell = tester.getRect(find.byKey(const ValueKey('cell-12-ana')));
+    expect(cell.top, greaterThanOrEqualTo(sheet.top - 0.5));
+    expect(cell.bottom, lessThanOrEqualTo(sheet.bottom + 0.5));
+    expect(tester.takeException(), isNull);
+    await _close(tester);
+  });
+
   testWidgets('Twelve players scroll sideways and follow the entry', (
     tester,
   ) async {
