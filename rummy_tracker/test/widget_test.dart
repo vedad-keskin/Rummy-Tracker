@@ -3,16 +3,38 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rummy_tracker/background.dart';
+import 'package:rummy_tracker/components/card_spin_route.dart';
 import 'package:rummy_tracker/components/how_to_play_button.dart';
 import 'package:rummy_tracker/components/language_switch.dart';
 import 'package:rummy_tracker/layouts/how_to_play_screen.dart';
+import 'package:rummy_tracker/layouts/main_layout.dart';
 import 'package:rummy_tracker/layouts/splash_screen.dart';
 import 'package:rummy_tracker/main.dart';
 
 void main() {
-  final logo = find.image(
-    const AssetImage('assets/images/logo_transparent.png'),
+  // Not the small logos on the backs of the cards.
+  final logo = find.byWidgetPredicate(
+    (widget) => widget is Image && widget.semanticLabel == 'Rummy Tracker',
   );
+  const cards = ['menu-players', 'menu-ranking', 'menu-play'];
+
+  /// The opacity [finder] is really shown with.
+  double shown(WidgetTester tester, Finder finder) => tester
+      .widgetList<Opacity>(
+        find.ancestor(of: finder, matching: find.byType(Opacity)),
+      )
+      .fold(1, (value, widget) => value * widget.opacity);
+
+  /// Starts the app up to the first frame of the intro. Pictures may or may not
+  /// finish loading in a test; the splash does not wait long for them.
+  Future<void> startIntro(WidgetTester tester) async {
+    await tester.pumpWidget(const MyApp());
+    final menu = find.byType(MainMenuScreen);
+    for (var i = 0; i < 20 && menu.evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(menu, findsOneWidget);
+  }
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -24,21 +46,25 @@ void main() {
         );
   });
 
-  testWidgets('Intro survives a viewport shorter than its logo margin', (
+  testWidgets('Intro waits for a window and survives a tiny one', (
     tester,
   ) async {
-    // Android can lay out the first frame before the window is sized; the
-    // splash must not produce negative logo/card sizes then.
+    // Android can lay out the first frame before the window is sized.
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(360, 40);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
+    tester.view.physicalSize = Size.zero;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MyApp());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(MainMenuScreen), findsNothing);
+    expect(tester.takeException(), isNull);
 
-    await tester.pumpWidget(const MaterialApp(home: SplashScreen()));
-    for (var frame = 0; frame < 10; frame++) {
+    tester.view.physicalSize = const Size(360, 40);
+    for (var frame = 0; frame < 30; frame++) {
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(), isNull);
     }
+    expect(find.byType(MainMenuScreen), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -58,48 +84,54 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetPadding);
 
-        await tester.pumpWidget(const MyApp());
-        await tester.pump();
-        expect(logo, findsOneWidget);
         final safeRect = Rect.fromLTWH(0, 24, size.width, size.height - 48);
-        await tester.pump(const Duration(milliseconds: 200));
-        final entering = tester.getCenter(
-          find.byKey(const ValueKey('intro-card-0')),
-        );
+        final screen = Offset.zero & size;
+        await startIntro(tester);
+        expect(shown(tester, logo), lessThan(1));
+
+        // The logo starts in the middle, before any card is in sight.
         await tester.pump(const Duration(milliseconds: 400));
-        final moved = tester.getCenter(
-          find.byKey(const ValueKey('intro-card-0')),
-        );
-        expect((moved - entering).distance, greaterThan(40));
-        await tester.pump(const Duration(milliseconds: 800));
-        final logoRect = tester.getRect(logo);
-        for (var index = 0; index < 4; index++) {
-          final cardRect = tester.getRect(
-            find.byKey(ValueKey('intro-card-$index')),
+        expect(shown(tester, logo), 1);
+        final logoStart = tester.getCenter(logo);
+        expect((logoStart - screen.center).distance, lessThan(1));
+        expect(find.byType(CardBack), findsNWidgets(3));
+        for (final back in find.byType(CardBack).evaluate()) {
+          final box = back.renderObject! as RenderBox;
+          final rect = MatrixUtils.transformRect(
+            box.getTransformTo(null),
+            Offset.zero & box.size,
           );
-          expect(
-            cardRect.overlaps(logoRect),
-            isFalse,
-            reason: 'Card obscured by logo',
-          );
-          expect(safeRect.contains(cardRect.topLeft), isTrue);
-          expect(safeRect.contains(cardRect.bottomRight), isTrue);
+          expect(rect.overlaps(screen), isFalse);
         }
-        expect(tester.takeException(), isNull);
-        await tester.pump(const Duration(milliseconds: 600));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 180));
-        expect(logo, findsOneWidget);
-        expect(tester.takeException(), isNull);
+
+        // All three lie face down, and a tap does nothing yet.
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(find.byType(CardBack), findsNWidgets(3));
+        await tester.tapAt(tester.getCenter(find.byType(CardBack).last));
+        expect(shown(tester, find.byType(LanguageSwitch)), 0);
+
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(find.byType(CardBack), findsNothing);
+        final places = [
+          for (final card in cards) tester.getRect(find.byKey(ValueKey(card))),
+        ];
+        final logoPlace = tester.getRect(logo);
         await tester.pump(const Duration(milliseconds: 200));
-        await tester.pump();
-        await tester.pumpAndSettle(
-          const Duration(milliseconds: 50),
-          EnginePhase.sendSemanticsUpdate,
-          const Duration(seconds: 3),
-        );
+        await tester.pumpAndSettle();
         expect(find.byType(SplashScreen), findsNothing);
-        expect(logo, findsOneWidget);
+        expect(find.byType(MainMenuScreen), findsOneWidget);
+        // The dealt cards are the menu: nothing jumps when the intro ends.
+        for (final (index, card) in cards.indexed) {
+          final rect = tester.getRect(find.byKey(ValueKey(card)));
+          expect(
+            (rect.topLeft - places[index].topLeft).distance,
+            lessThan(0.5),
+          );
+        }
+        expect(tester.getRect(logo), logoPlace);
+        expect((logoPlace.center - logoStart).distance, greaterThan(20));
+        expect(shown(tester, find.byType(LanguageSwitch)), 1);
+        expect(tester.takeException(), isNull);
         expect(find.text('Play'), findsOneWidget);
         expect(find.text('Players'), findsOneWidget);
         expect(find.text('Ranking'), findsOneWidget);
@@ -149,39 +181,19 @@ void main() {
     );
   }
 
-  testWidgets('Reduced motion uses a brief fade without card or Hero motion', (
+  testWidgets('Reduced motion fades to the menu without dealing cards', (
     tester,
   ) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    await tester.pumpWidget(const MyApp());
-    await tester.pump();
-    for (var index = 0; index < 4; index++) {
-      expect(find.byKey(ValueKey('intro-card-$index')), findsNothing);
-    }
-    expect(
-      tester.widget<HeroMode>(find.byType(HeroMode).first).enabled,
-      isFalse,
-    );
-    await tester.pump(const Duration(milliseconds: 220));
-    await tester.pump();
+    await startIntro(tester);
+    expect(find.byType(CardBack), findsNothing);
+    expect(shown(tester, logo), 1);
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.pump();
     await tester.pumpAndSettle();
     expect(find.byType(SplashScreen), findsNothing);
     expect(find.text('Play'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('change-background')));
-    await tester.pump();
-    await tester.pump();
-    expect(
-      find.image(const AssetImage('assets/images/game_night.webp')),
-      findsNothing,
-    );
-    expect(
-      find.image(const AssetImage('assets/images/burgundy_club.webp')),
-      findsOneWidget,
-    );
     expect(logo, findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

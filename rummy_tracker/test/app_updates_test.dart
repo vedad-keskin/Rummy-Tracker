@@ -88,9 +88,17 @@ void main() {
       await settle();
     }
 
-    Future<void> launch() async {
+    Future<void> startMenu() async {
       await tester.pumpWidget(const MyApp());
-      await tester.pump();
+      final menu = find.byType(MainMenuScreen);
+      for (var i = 0; i < 20 && menu.evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(menu, findsOneWidget);
+    }
+
+    Future<void> launch() async {
+      await startMenu();
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
       await settle();
@@ -98,10 +106,10 @@ void main() {
     }
 
     final card = find.byKey(const ValueKey('play-update-card'));
-    await tester.pumpWidget(const MyApp());
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(calls, isEmpty, reason: 'Wait for splash and menu transition');
-    await tester.pump(const Duration(seconds: 2));
+    await startMenu();
+    await tester.pump(const Duration(milliseconds: 1900));
+    expect(calls, isEmpty, reason: 'Wait for the whole intro');
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.pump();
     await settle();
     await settle();

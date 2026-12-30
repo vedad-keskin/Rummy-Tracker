@@ -16,8 +16,13 @@ class PlayUpdateNavigation extends NavigatorObserver {
   VoidCallback? onChanged;
 
   bool get reserveSpace => _top?.settings.name == '/menu';
-  bool get eligible =>
-      _top?.settings.name == '/menu' && (_top?.animation?.isCompleted ?? true);
+  bool get eligible {
+    final top = _top;
+    // A route that is measured offstage before it opens looks completed.
+    if (top is ModalRoute && top.offstage) return false;
+    return top?.settings.name == '/menu' &&
+        (top?.animation?.isCompleted ?? true);
+  }
 
   void _changed() => WidgetsBinding.instance.addPostFrameCallback((_) {
     onChanged?.call();

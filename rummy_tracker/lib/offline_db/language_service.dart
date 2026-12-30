@@ -7,8 +7,11 @@ class LanguageService extends ChangeNotifier {
   static const String _languageKey = 'app_language';
   String _currentLanguage = 'en';
 
+  /// Done once the saved language is known.
+  late final Future<void> loaded;
+
   LanguageService() {
-    _loadLanguage();
+    loaded = _loadLanguage();
   }
 
   String get currentLanguage => _currentLanguage;

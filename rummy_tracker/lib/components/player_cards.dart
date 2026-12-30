@@ -69,18 +69,36 @@ class TurningCard extends StatelessWidget {
         ? Duration.zero
         : const Duration(milliseconds: 320),
     curve: Curves.easeInOut,
-    builder: (context, turn, _) {
-      // The side that shows swaps while the card is edge-on.
-      final showsFront = turn >= 0.5;
-      return Transform(
-        alignment: Alignment.center,
-        transform: Matrix4.identity()
-          ..setEntry(3, 2, 0.0012)
-          ..rotateY((showsFront ? turn - 1 : turn) * math.pi),
-        child: showsFront ? front : back,
-      );
-    },
+    builder: (context, turn, _) =>
+        CardTurn(turn: turn, front: front, back: back),
   );
+}
+
+/// A card part of the way over, from its back at 0 to its front at 1.
+class CardTurn extends StatelessWidget {
+  const CardTurn({
+    super.key,
+    required this.turn,
+    required this.front,
+    required this.back,
+  });
+
+  final double turn;
+  final Widget front;
+  final Widget back;
+
+  @override
+  Widget build(BuildContext context) {
+    // The side that shows swaps while the card is edge-on.
+    final showsFront = turn >= 0.5;
+    return Transform(
+      alignment: Alignment.center,
+      transform: Matrix4.identity()
+        ..setEntry(3, 2, 0.0012)
+        ..rotateY((showsFront ? turn - 1 : turn) * math.pi),
+      child: showsFront ? front : back,
+    );
+  }
 }
 
 /// Card stock: cream when [faceUp], navy with a printed frame otherwise.

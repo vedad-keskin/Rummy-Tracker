@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:rummy_tracker/background.dart';
 import 'package:provider/provider.dart';
 import 'package:rummy_tracker/layouts/how_to_play_screen.dart';
+import 'package:rummy_tracker/layouts/menu_intro.dart';
 import 'package:rummy_tracker/players_section/players_screen.dart';
 import 'package:rummy_tracker/ranking_section/ranking_screen.dart';
 import 'package:rummy_tracker/components/card_artwork.dart';
@@ -21,7 +22,10 @@ import 'package:rummy_tracker/offline_db/player_service.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 
 class MainMenuScreen extends StatefulWidget {
-  const MainMenuScreen({super.key});
+  const MainMenuScreen({super.key, this.intro = kAlwaysCompleteAnimation});
+
+  /// Runs once when the app starts; see [IntroLogo] and [IntroDeal].
+  final Animation<double> intro;
 
   @override
   State<MainMenuScreen> createState() => _MainMenuScreenState();
@@ -126,42 +130,36 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final backgrounds = context.watch<BackgroundService>();
-
     return Scaffold(
+      backgroundColor: launchColor,
       body: Stack(
         children: [
           Positioned.fill(
-            child: AnimatedSwitcher(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 400),
-              switchInCurve: Curves.easeInOut,
-              switchOutCurve: Curves.easeInOut,
-              layoutBuilder: (current, previous) => Stack(
-                fit: StackFit.expand,
-                children: [...previous, if (current != null) current],
-              ),
-              child: Image.asset(
-                backgrounds.assetPath,
-                key: ValueKey(backgrounds.assetPath),
-                fit: BoxFit.cover,
-                excludeFromSemantics: true,
-              ),
+            child: IntroFade.table(
+              intro: widget.intro,
+              child: const TableBackground(),
             ),
           ),
           SafeArea(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final wide = box.maxWidth > box.maxHeight && box.maxWidth > 560;
-                return SingleChildScrollView(
-                  // Only tiny windows are shorter than this and scroll.
-                  child: SizedBox(
-                    height: math.max(box.maxHeight, wide ? 250 : 400),
-                    child: wide ? _wideLayout(box.maxWidth) : _tallLayout(),
-                  ),
-                );
-              },
+            child: AnimatedBuilder(
+              animation: widget.intro,
+              builder: (context, child) => AbsorbPointer(
+                absorbing: !widget.intro.isCompleted,
+                child: child,
+              ),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final wide =
+                      box.maxWidth > box.maxHeight && box.maxWidth > 560;
+                  return SingleChildScrollView(
+                    // Only tiny windows are shorter than this and scroll.
+                    child: SizedBox(
+                      height: math.max(box.maxHeight, wide ? 250 : 400),
+                      child: wide ? _wideLayout(box.maxWidth) : _tallLayout(),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ],
@@ -220,40 +218,40 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     ],
   );
 
-  Widget _topBar() => Padding(
-    padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-    child: Row(
-      children: [
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: HowToPlayButton(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => const HowToPlayScreen(),
+  Widget _topBar() => IntroFade.controls(
+    intro: widget.intro,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: HowToPlayButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const HowToPlayScreen(),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        const SizedBox(width: 8),
-        const LanguageSwitch(),
-      ],
+          const SizedBox(width: 8),
+          const LanguageSwitch(),
+        ],
+      ),
     ),
   );
 
-  Widget _logo(double size) => HeroMode(
-    enabled: !MediaQuery.disableAnimationsOf(context),
-    child: Hero(
-      tag: 'rummy-logo',
-      child: Image.asset(
-        'assets/images/logo_transparent.png',
-        width: size,
-        height: size,
-        fit: BoxFit.contain,
-        semanticLabel: 'Rummy Tracker',
-      ),
+  Widget _logo(double size) => IntroLogo(
+    intro: widget.intro,
+    child: Image.asset(
+      menuLogo,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      semanticLabel: 'Rummy Tracker',
     ),
   );
 
@@ -271,12 +269,22 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           left: left == null ? null : left * scale,
           right: right == null ? null : right * scale,
           top: top * scale,
-          child: Transform.rotate(
-            key: _places[card],
-            angle: card.tilt,
-            child: Opacity(
-              opacity: _away == card ? 0 : 1,
-              child: _menuCard(context, card, scale),
+          child: IntroDeal(
+            intro: widget.intro,
+            turn: card.index,
+            side: card.tilt.sign.toInt(),
+            child: Transform.rotate(
+              key: _places[card],
+              angle: card.tilt,
+              child: Opacity(
+                opacity: _away == card ? 0 : 1,
+                child: IntroTurn(
+                  intro: widget.intro,
+                  turn: card.index,
+                  front: _menuCard(context, card, scale),
+                  back: CardBack(size: card.size * scale),
+                ),
+              ),
             ),
           ),
         );

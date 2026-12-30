@@ -37,7 +37,7 @@ Rummy uses a **lowest-score-wins** model. Points are negative:
 
 | Screen | Description |
 |---|---|
-| Splash | Animated launch screen with orbiting card suit symbols |
+| Splash | The logo rises and three cards are dealt and turned over; they are the menu |
 | Main Menu | Entry point with Play, Players, and Ranking navigation |
 | How to Play | A game in eight picture steps to swipe through |
 | Player Selection | Choose 2+ players from the roster to start a game |
@@ -68,7 +68,7 @@ Rummy uses a **lowest-score-wins** model. Points are negative:
 lib/
 ├── main.dart                          # App entry, Provider setup
 ├── layouts/
-│   ├── splash_screen.dart             # Animated launch screen
+│   ├── splash_screen.dart             # Loads the table and language, then opens the menu
 │   ├── main_layout.dart               # Main menu
 │   └── how_to_play_screen.dart        # Illustrated steps of a game
 ├── game_flow/
