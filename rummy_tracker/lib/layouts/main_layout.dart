@@ -21,7 +21,6 @@ import 'package:rummy_tracker/game_flow/phase_one_selection.dart';
 import 'package:rummy_tracker/game_flow/phase_two_tracking.dart';
 import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
 import 'package:rummy_tracker/offline_db/game_state_service.dart';
-import 'package:rummy_tracker/offline_db/player_service.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 
 class MainMenuScreen extends StatefulWidget {
@@ -36,7 +35,6 @@ class MainMenuScreen extends StatefulWidget {
 
 class _MainMenuScreenState extends State<MainMenuScreen> {
   final GameStateService _gameStateService = GameStateService();
-  final PlayerService _playerService = PlayerService();
 
   /// The round a saved game continues with, or null without one.
   int? _savedRound;
@@ -53,23 +51,13 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   }
 
   Future<void> _refreshSavedRound() async {
-    final game = await _loadSavedGame();
+    final game = await _gameStateService.loadOpenGame();
     final round = game == null ? null : game.state.rounds.length + 1;
     if (mounted && round != _savedRound) setState(() => _savedRound = round);
   }
 
-  /// The unfinished game, if at least two of its players still exist.
-  Future<({GameState state, List<Player> players})?> _loadSavedGame() async {
-    final state = await _gameStateService.loadGameState();
-    if (state == null || !state.hasGameInProgress) return null;
-    final players = (await _playerService.loadPlayers())
-        .where((player) => state.selectedPlayerIds.contains(player.id))
-        .toList();
-    return players.length < 2 ? null : (state: state, players: players);
-  }
-
   Future<void> _play() async {
-    final game = await _loadSavedGame();
+    final game = await _gameStateService.loadOpenGame();
     // A second tap while loading must not open the game twice.
     if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     _open(

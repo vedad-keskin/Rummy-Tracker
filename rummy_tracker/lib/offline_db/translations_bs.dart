@@ -62,6 +62,8 @@ const Map<String, String> bsTranslations = {
   'players_delete_title': 'Obrisati igrača {name}?',
   'players_delete_message': 'Ovo se ne može poništiti.',
   'players_delete_wins': 'Gubi se i rezultat na rang listi ({wins}). Ovo se ne može poništiti.',
+  'players_delete_playing': '{name} učestvuje u nezavršenoj igri. Brisanjem se iz te igre uklanjaju i igrač i svi njegovi bodovi.',
+  'players_delete_ends': '{name} učestvuje u nezavršenoj igri. Ostalo bi manje od 2 igrača, pa će se igra završiti, a njeni bodovi bit će izgubljeni.',
   'players_delete': 'Obriši igrača',
   'players_keep': 'Zadrži igrača',
   'players_keep_title': 'Bar jedan igrač mora ostati',

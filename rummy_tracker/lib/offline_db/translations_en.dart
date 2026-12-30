@@ -62,6 +62,8 @@ const Map<String, String> enTranslations = {
   'players_delete_title': 'Delete {name}?',
   'players_delete_message': 'This cannot be undone.',
   'players_delete_wins': '{wins} on the ranking will be deleted too. This cannot be undone.',
+  'players_delete_playing': '{name} is in your unfinished game and will be removed from it, with all their scores.',
+  'players_delete_ends': '{name} is in your unfinished game. Fewer than 2 players would be left, so the game will end and its scores will be lost.',
   'players_delete': 'Delete player',
   'players_keep': 'Keep player',
   'players_keep_title': 'Keep at least one player',

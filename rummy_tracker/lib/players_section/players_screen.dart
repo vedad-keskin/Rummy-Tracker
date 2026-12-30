@@ -5,6 +5,7 @@ import 'package:rummy_tracker/components/player_cards.dart';
 import 'package:rummy_tracker/components/sheet_top_bar.dart';
 import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
 import 'package:rummy_tracker/game_flow/tracking/tracking_dialogs.dart';
+import 'package:rummy_tracker/offline_db/game_state_service.dart';
 import 'package:rummy_tracker/offline_db/language_service.dart';
 import 'package:rummy_tracker/offline_db/player_service.dart';
 
@@ -19,6 +20,7 @@ class PlayersScreen extends StatefulWidget {
 
 class _PlayersScreenState extends State<PlayersScreen> {
   final PlayerService _playerService = PlayerService();
+  final GameStateService _gameStateService = GameStateService();
   final ScrollController _scroll = ScrollController();
   List<Player> _players = [];
 
@@ -117,17 +119,27 @@ class _PlayersScreenState extends State<PlayersScreen> {
       );
       return;
     }
+    final game = await _gameStateService.loadOpenGame();
+    // A second tap while loading must not ask twice.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final playing = game?.players.any((p) => p.id == player.id) ?? false;
+    final endsGame = playing && game!.players.length <= 2;
     final confirmed = await confirmTrackingAction(
       context,
       title: fill('players_delete_title'),
-      message: fill(
-        player.wins == 0 ? 'players_delete_message' : 'players_delete_wins',
-      ),
+      message: [
+        if (playing)
+          fill(endsGame ? 'players_delete_ends' : 'players_delete_playing'),
+        fill(
+          player.wins == 0 ? 'players_delete_message' : 'players_delete_wins',
+        ),
+      ].join(' '),
       confirmLabel: fill('players_delete'),
       cancelLabel: fill('players_keep'),
     );
     if (!confirmed || !mounted) return;
     final players = await _playerService.removePlayer(_players, player.id);
+    if (endsGame) await _gameStateService.clearGameState();
     if (!mounted) return;
     setState(() {
       _players = players;
