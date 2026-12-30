@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +12,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    // Google Play has no update; unanswered, its check outlives the test.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('rummy_tracker/updates'),
+          (_) async => {'status': 'unavailable'},
+        );
     PackageInfo.setMockInitialValues(
       appName: 'Rummy Tracker',
       packageName: 'com.rummy.tracker',

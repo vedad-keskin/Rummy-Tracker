@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rummy_tracker/background.dart';
@@ -13,7 +14,15 @@ void main() {
     const AssetImage('assets/images/logo_transparent.png'),
   );
 
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    // Google Play has no update; unanswered, its check outlives the test.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('rummy_tracker/updates'),
+          (_) async => {'status': 'unavailable'},
+        );
+  });
 
   testWidgets('Intro survives a viewport shorter than its logo margin', (
     tester,

@@ -74,6 +74,7 @@ const Map<String, String> enTranslations = {
   'past_games': 'Past games',
   'past_games_empty': 'Every game you finish from now on is kept here with its score sheet.',
   'past_game_won': '{names} won',
+  'past_game_sheet': 'Score sheet',
   'ranking_reset': 'Reset ranking',
   'ranking_reset_title': 'Reset the ranking?',
   'ranking_reset_wins': 'Every player goes back to 0 wins. This cannot be undone.',

@@ -6,9 +6,8 @@ import 'package:rummy_tracker/background.dart';
 import 'package:rummy_tracker/components/card_artwork.dart';
 import 'package:rummy_tracker/components/card_spin_route.dart';
 import 'package:rummy_tracker/components/player_cards.dart';
-import 'package:rummy_tracker/game_flow/game_moments.dart';
+import 'package:rummy_tracker/game_flow/game_analytics.dart';
 import 'package:rummy_tracker/game_flow/phase_one_selection.dart';
-import 'package:rummy_tracker/game_flow/score_chart.dart';
 import 'package:rummy_tracker/game_flow/score_format.dart';
 import 'package:rummy_tracker/game_flow/score_rank.dart';
 import 'package:rummy_tracker/game_flow/tracking/sheet_style.dart';
@@ -187,7 +186,7 @@ class _PhaseThreeWinScreenState extends State<PhaseThreeWinScreen>
                     const SizedBox(height: 14),
                     _afterReveal([
                       if (widget.rounds.isNotEmpty) ...[
-                        _analyticsButton(language),
+                        _analyticsButton(),
                         const SizedBox(height: 14),
                       ],
                       _others(language),
@@ -239,7 +238,7 @@ class _PhaseThreeWinScreenState extends State<PhaseThreeWinScreen>
                         _others(language),
                         if (widget.rounds.isNotEmpty) ...[
                           const SizedBox(height: 14),
-                          _analyticsButton(language),
+                          _analyticsButton(),
                         ],
                       ]),
                     ),
@@ -298,7 +297,13 @@ class _PhaseThreeWinScreenState extends State<PhaseThreeWinScreen>
             faceUp: _revealed && !_analytics,
             front: paper('win-front', _front(language, size, scaler)),
             back: _analyticsSeen
-                ? paper('win-analytics', _back(language))
+                ? paper(
+                    'win-analytics',
+                    GameAnalytics(
+                      players: [for (final e in widget.rankings) e.key],
+                      rounds: widget.rounds,
+                    ),
+                  )
                 : CardBack(size: size),
           ),
         ),
@@ -416,118 +421,19 @@ class _PhaseThreeWinScreenState extends State<PhaseThreeWinScreen>
     );
   }
 
-  Widget _back(LanguageService language) {
-    final tr = language.translate;
-    final players = [for (final entry in widget.rankings) entry.key];
-    final names = {for (final player in players) player.id: player.name};
-    final ids = names.keys.toList();
-    Widget moment(String key, String value, [String? who]) => MergeSemantics(
-      child: Container(
-        key: ValueKey(key),
-        constraints: const BoxConstraints(minHeight: 46),
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: sheetInk.withValues(alpha: 0.18)),
-          ),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr(key),
-                    style: sheetText(
-                      14,
-                      weight: FontWeight.w600,
-                      color: sheetMuted,
-                      height: 1.2,
-                    ),
-                  ),
-                  if (who != null)
-                    Text(
-                      who,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: sheetText(17, height: 1.15),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 120),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(value, style: sheetText(20, height: 1)),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    Widget round(String key, RoundMoment best) => moment(
-      key,
-      sheetScore(best.score),
-      [
-        language.joinNames([for (final id in best.ids) names[id]!]),
-        if (best.round != null) '${tr('sheet_round_word')} ${best.round}',
-      ].join(', '),
-    );
-    final best = bestRound(ids, widget.rounds);
-    final worst = worstRound(ids, widget.rounds);
-    final lead = tookTheLead(ids, widget.rounds);
-    return SingleChildScrollView(
-      primary: false,
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ScoreChart(players: players, rounds: widget.rounds),
-          const SizedBox(height: 10),
-          if (best != null) round('win_best', best),
-          if (worst != null) round('win_worst', worst),
-          if (lead != null)
-            moment(
-              'win_lead',
-              tr('sheet_round').replaceAll('{n}', '${lead.round}'),
-              language.joinNames([for (final id in lead.ids) names[id]!]),
-            ),
-          if (_winnerCount < widget.rankings.length)
-            moment(
-              'win_margin',
-              '${widget.rankings[_winnerCount].value - widget.rankings.first.value}',
-            ),
-        ],
-      ),
-    );
-  }
-
   // ---------------------------------------------------------------------------
   // Around the card
 
-  Widget _analyticsButton(LanguageService language) => ElevatedButton.icon(
-    key: const ValueKey('analytics'),
+  Widget _analyticsButton() => AnalyticsButton(
+    showing: _analytics,
+    backLabel: 'win_show',
+    backIcon: Icons.emoji_events_rounded,
     onPressed: _revealed
         ? () => setState(() {
             _analytics = !_analytics;
             _analyticsSeen = true;
           })
         : null,
-    icon: Icon(
-      _analytics ? Icons.emoji_events_rounded : Icons.show_chart_rounded,
-      size: 22,
-    ),
-    label: Text(language.translate(_analytics ? 'win_show' : 'win_analytics')),
-    style: sheetButton(
-      background: sheetYellow,
-      foreground: sheetInk,
-      height: 48,
-      fontSize: 18,
-      padding: const EdgeInsets.symmetric(horizontal: 22),
-    ).copyWith(shape: const WidgetStatePropertyAll(StadiumBorder())),
   );
 
   /// Everyone who did not win.

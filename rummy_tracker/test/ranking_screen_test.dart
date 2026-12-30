@@ -195,6 +195,15 @@ void main() {
     expect(find.text('3 Mar'), findsOneWidget);
     await tap(key('cell-0-leo'));
     expect(tester.takeException(), isNull);
+    // The sheet turns over to its analytics and back.
+    expect(key('past-analytics'), findsNothing);
+    await tap(key('analytics'));
+    expect(key('cell-0-leo'), findsNothing);
+    expect(inside('win_best', '−500'), findsOneWidget);
+    expect(inside('win_margin', '1001000'), findsOneWidget);
+    await tap(find.text('Score sheet'));
+    expect(key('cell-0-leo'), findsOneWidget);
+    expect(key('past-analytics'), findsNothing);
     await tap(find.byTooltip('Back'));
 
     // Reset asks first, then clears both and keeps the roster order.
@@ -279,6 +288,11 @@ void main() {
           await tester.tap(past);
           await tester.pumpAndSettle();
           expect(find.byType(PastGameScreen), findsOneWidget, reason: reason);
+          expect(tester.takeException(), isNull, reason: reason);
+          // Wide screens show both sides without a button.
+          if (size.width < 624) await tester.tap(key('analytics'));
+          await tester.pumpAndSettle();
+          expect(key('past-analytics'), findsOneWidget, reason: reason);
           expect(tester.takeException(), isNull, reason: reason);
         }
         await tester.pumpWidget(const SizedBox.shrink());

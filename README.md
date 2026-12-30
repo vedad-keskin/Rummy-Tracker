@@ -45,7 +45,7 @@ Rummy uses a **lowest-score-wins** model. Points are negative:
 | Winner Screen | The winner on a playing card; the Analytics button turns it over to the totals chart and the key moments of the game |
 | Players | Add, edit, and delete the player roster |
 | Ranking | Podium of wins and win rates, records, and past games |
-| Past Game | The score sheet of a finished game, read only |
+| Past Game | The score sheet of a finished game, read only, with its analytics |
 
 ---
 
@@ -77,6 +77,7 @@ lib/
 │   ├── tracking/                      # Score sheet, keypad, and bottom sheets
 │   ├── phase_three_win.dart           # Winner card and analytics
 │   ├── score_chart.dart               # Totals by round
+│   ├── game_analytics.dart            # Chart and key moments of a finished game
 │   └── game_moments.dart              # Best and worst round, lead
 ├── players_section/
 │   └── players_screen.dart            # Player CRUD

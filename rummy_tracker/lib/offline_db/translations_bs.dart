@@ -74,6 +74,7 @@ const Map<String, String> bsTranslations = {
   'past_games': 'Prošle igre',
   'past_games_empty': 'Svaka igra koju od sada završite čuva se ovdje sa svojim listom bodova.',
   'past_game_won': 'Pobjeda: {names}',
+  'past_game_sheet': 'List bodova',
   'ranking_reset': 'Resetuj rang listu',
   'ranking_reset_title': 'Resetovati rang listu?',
   'ranking_reset_wins': 'Svi igrači se vraćaju na 0 pobjeda. Ovo se ne može poništiti.',
