@@ -83,8 +83,8 @@ class GameAnalytics extends StatelessWidget {
         if (best.round != null) '${tr('sheet_round_word')} ${best.round}',
       ].join(', '),
     );
-    final best = bestRound(ids, rounds);
-    final worst = worstRound(ids, rounds);
+    final best = bestRound(ids, rounds, joins);
+    final worst = worstRound(ids, rounds, joins);
     final lead = tookTheLead(ids, rounds, joins);
     final totals = [
       for (final id in ids)

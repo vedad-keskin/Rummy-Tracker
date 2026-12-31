@@ -178,7 +178,7 @@ void main() {
     void nidoStarted() {
       expect(inside('start-nido', '−500'), findsOneWidget);
       expect(inside('total-nido', '−500'), findsOneWidget);
-      expect(inside('cell-0-nido', '0'), findsOneWidget);
+      expect(inside('cell-0-nido', ''), findsOneWidget);
       expect(key('start-vedo'), findsNothing);
       expect(tester.widget<Text>(key('rank-nido')).data, '1st');
       expect(tester.widget<Text>(key('rank-vedo')).data, '2nd');

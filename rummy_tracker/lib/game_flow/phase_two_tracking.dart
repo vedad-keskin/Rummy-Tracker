@@ -79,7 +79,7 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
         for (final id in savedState.selectedPlayerIds)
           if (playersById.containsKey(id)) playersById[id]!,
       ];
-      _rounds.addAll(savedState.rounds);
+      _rounds.addAll(playedRounds(savedState.rounds, savedState.joins));
       _joins.addAll({
         for (final MapEntry(:key, :value) in savedState.joins.entries)
           if (playersById.containsKey(key)) key: value,
@@ -476,9 +476,10 @@ class _PhaseTwoTrackingScreenState extends State<PhaseTwoTrackingScreen> {
       _activePlayers.add(player);
       _scores[player.id] = '';
       _joins[player.id] = (points: points ?? 0, after: _rounds.length);
-      // Backfill 0 scores for every earlier round.
+      // They played none of the earlier rounds, including any scores left
+      // from before they were removed.
       for (final round in _rounds) {
-        round[player.id] = 0;
+        round.remove(player.id);
       }
       _currentRound?[player.id] = 0;
       if (_isInputExpanded) _roundEntryPlayerIds.add(player.id);

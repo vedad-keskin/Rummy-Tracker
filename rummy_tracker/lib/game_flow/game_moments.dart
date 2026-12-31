@@ -9,12 +9,14 @@ typedef RoundMoment = ({int score, List<String> ids, int? round});
 RoundMoment? _extreme(
   List<String> ids,
   List<Map<String, int>> rounds,
+  Map<String, LateJoin> joins,
   int Function(int, int) pick,
 ) {
   final scores = [
     for (final (index, round) in rounds.indexed)
       for (final id in ids)
-        if (round[id] case final score?) (id: id, round: index, score: score),
+        if (round[id] case final score? when index >= (joins[id]?.after ?? 0))
+          (id: id, round: index, score: score),
   ];
   if (scores.isEmpty) return null;
   final score = scores.map((s) => s.score).reduce(pick);
@@ -29,12 +31,19 @@ RoundMoment? _extreme(
   );
 }
 
-/// The lowest score of one round. [ids] are the players who finished.
-RoundMoment? bestRound(List<String> ids, List<Map<String, int>> rounds) =>
-    _extreme(ids, rounds, math.min);
+/// The lowest score of one round, not counting rounds before someone joined.
+/// [ids] are the players who finished.
+RoundMoment? bestRound(
+  List<String> ids,
+  List<Map<String, int>> rounds, [
+  Map<String, LateJoin> joins = const {},
+]) => _extreme(ids, rounds, joins, math.min);
 
-RoundMoment? worstRound(List<String> ids, List<Map<String, int>> rounds) =>
-    _extreme(ids, rounds, math.max);
+RoundMoment? worstRound(
+  List<String> ids,
+  List<Map<String, int>> rounds, [
+  Map<String, LateJoin> joins = const {},
+]) => _extreme(ids, rounds, joins, math.max);
 
 /// The round after which a winner led, alone or shared, to the end; with a
 /// shared win, those who held on longest. Nobody leads before they joined.

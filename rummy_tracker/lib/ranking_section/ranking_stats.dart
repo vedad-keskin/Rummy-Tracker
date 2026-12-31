@@ -58,8 +58,9 @@ GameRecord? longestStreak(List<PlayedGame> games) {
 GameRecord? mostRummies(List<PlayedGame> games) {
   final counts = <String, int>{};
   for (final game in games) {
-    for (final round in game.rounds) {
+    for (final (index, round) in game.rounds.indexed) {
       for (final MapEntry(key: id, value: score) in round.entries) {
+        if (index < (game.joins[id]?.after ?? 0)) continue;
         if (score == rummyScore) counts[id] = (counts[id] ?? 0) + 1;
       }
     }

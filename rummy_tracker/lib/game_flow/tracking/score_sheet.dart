@@ -15,6 +15,8 @@ class ScoreSheet extends StatefulWidget {
 
   /// Place of each player; empty before anyone has scored.
   final Map<String, int> ranks;
+
+  /// A player missing from a round did not play it; that cell stays blank.
   final List<Map<String, int>> rounds;
 
   /// Points late joiners started with; a line above the first round.
@@ -471,14 +473,17 @@ class _ScoreSheetState extends State<ScoreSheet> {
   Widget _cell(int round, Player player, double size) {
     final active =
         round == widget.activeRound && player.id == widget.activePlayerId;
+    final finished = round < widget.rounds.length;
+    final unplayed = finished && !widget.rounds[round].containsKey(player.id);
     final text = active
         ? widget.activeText
-        : round < widget.rounds.length
-        ? '${widget.rounds[round][player.id] ?? 0}'
+        : finished
+        ? '${widget.rounds[round][player.id] ?? ''}'
         : widget.draft?[player.id] ?? '';
     final value = parseScore(text);
     final style = _scoreStyle(size, negative: text.startsWith('-'));
-    final onCell = widget.onCell;
+    // Nothing to correct in a round they did not play.
+    final onCell = unplayed ? null : widget.onCell;
     return Semantics(
       button: onCell != null,
       label:

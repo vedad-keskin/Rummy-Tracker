@@ -11,9 +11,9 @@ class PlayedGame {
   PlayedGame({
     required this.finishedAt,
     required this.players,
-    required this.rounds,
+    required List<Map<String, int>> rounds,
     this.joins = const {},
-  });
+  }) : rounds = playedRounds(rounds, joins);
 
   final DateTime finishedAt;
 
@@ -47,7 +47,10 @@ class PlayedGame {
     'rounds': [
       // Scores of players who left during the game are not kept.
       for (final round in rounds)
-        {for (final player in players) player.id: round[player.id] ?? 0},
+        {
+          for (final player in players)
+            if (round[player.id] case final score?) player.id: score,
+        },
     ],
     if (joins.isNotEmpty) 'joins': lateJoinsToJson(joins),
   };
